@@ -1,7 +1,25 @@
-const API_URL = import.meta.env.VITE_API_URL || '';
+import type {
+  AdminAccount, AdminOverview, AdminReport, AdminTicket, BlockedUser, Capabilities, CleanupStatus, ModerationAction, MutedUser, Page, PolicyStatus,
+  ReporterReport, Stat, Ticket, TicketMessage,
+} from '../types/moderation';
 
-const mode = import.meta.env.DEV ? 'development' : 'production';
-console.debug(`[api] mode=${mode} origin=${window.location.origin} baseUrl=${API_URL || '(same-origin)'}`);
+export interface UserProfileData {
+  id: string;
+  display_name: string;
+  avatar_url?: string | null;
+  bio?: string | null;
+  custom_status?: string | null;
+  status?: string | null;
+  unique_id?: number | null;
+  created_at?: string;
+  friendStatus: 'none' | 'pending_sent' | 'pending_received' | 'friends';
+  requestId: string | null;
+  /** The caller's own choices only; whether someone blocked the caller is never revealed. */
+  blockedByMe: boolean;
+  mutedByMe: boolean;
+}
+
+const API_URL = import.meta.env.VITE_API_URL || '';
 
 function getToken(): string | null {
   try { return localStorage.getItem('chat_token'); } catch { return null; }
@@ -15,10 +33,24 @@ export function clearToken() {
   localStorage.removeItem('chat_token');
 }
 
+/**
+ * Error thrown for any non-2xx response. `error` / `code` / `status` mirror the server's
+ * `{ error, code, details }` body; fields inside `details` (e.g. `nextEditAt`) are hoisted for convenience.
+ */
+export class ApiRequestError extends Error {
+  status = 0;
+  code = 'UNKNOWN';
+  error = '';
+  details?: Record<string, unknown>;
+  [extra: string]: unknown;
+}
+
+export const isFeatureUnavailable = (err: unknown): boolean => (err as ApiRequestError | undefined)?.code === 'FEATURE_UNAVAILABLE';
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken();
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
+    ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
     ...(options.headers as Record<string, string> || {}),
   };
   if (token) headers['Authorization'] = `Bearer ${token}`;
@@ -26,18 +58,31 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15000);
   try {
-    const url = `${API_URL}${path}`;
-    const res = await fetch(url, { ...options, headers, signal: options.signal || controller.signal });
+    const res = await fetch(`${API_URL}${path}`, { ...options, headers, signal: options.signal || controller.signal });
     if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      console.debug(`[api] ${options.method || 'GET'} ${path} → ${res.status}`);
-      throw { status: res.status, ...body };
+      const body = (await res.json().catch(() => ({}))) as { error?: string; code?: string; details?: Record<string, unknown> };
+      const err = new ApiRequestError(body.error || `Request failed (${res.status})`);
+      Object.assign(err, body, body.details ?? {});
+      err.status = res.status;
+      err.code = body.code || 'UNKNOWN';
+      err.error = body.error || err.message;
+      // The server can require re-acceptance at any time (e.g. the policies changed while the app was open).
+      if (res.status === 403 && err.code === 'POLICY_ACCEPTANCE_REQUIRED') window.dispatchEvent(new Event('policy-acceptance-required'));
+      throw err;
     }
     return res.json();
   } finally {
     clearTimeout(timeout);
   }
 }
+
+const qs = (params: Record<string, string | number | undefined>) => {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') p.set(k, String(v));
+  const s = p.toString();
+  return s ? `?${s}` : '';
+};
+const json = (method: string, body?: unknown): RequestInit => ({ method, body: body === undefined ? undefined : JSON.stringify(body) });
 
 export const api = {
   auth: {
@@ -57,14 +102,14 @@ export const api = {
     search: (q: string) =>
       request<{ users: Record<string, unknown>[] }>(`/api/users/search?q=${encodeURIComponent(q)}`),
     get: (id: string) =>
-      request<Record<string, unknown>>(`/api/users/${encodeURIComponent(id)}`),
+      request<UserProfileData>(`/api/users/${encodeURIComponent(id)}`),
     updateProfile: (data: { display_name?: string; bio?: string; custom_status?: string; avatar_url?: string }) =>
       request<{ user: Record<string, unknown> }>('/api/users/me/profile', {
         method: 'PUT',
         body: JSON.stringify(data),
       }),
     editStatus: () =>
-      request<{ canEdit: boolean; nextEditAt: string; lastEdit: string }>('/api/users/me/edit-status'),
+      request<{ canEdit: boolean; nextEditAt: string | null; lastEdit: string | null }>('/api/users/me/edit-status'),
   },
   friends: {
     sendRequest: (toUserId: string) =>
@@ -102,11 +147,6 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ message_id: messageId, emoji, add }),
       }),
-    report: (messageId: string, reason: string) =>
-      request<{ success: boolean }>('/api/messages/reports', {
-        method: 'POST',
-        body: JSON.stringify({ message_id: messageId, reason }),
-      }),
     edit: (messageId: string, text: string) =>
       request<{ message: Record<string, unknown> }>(`/api/messages/${messageId}`, {
         method: 'PUT',
@@ -125,5 +165,52 @@ export const api = {
       request<{ success: boolean }>(`/api/notifications/${friendId}/read`, {
         method: 'PUT',
       }),
+  },
+  presence: {
+    heartbeat: () => request<{ success: boolean }>('/api/presence/heartbeat', { method: 'POST' }),
+  },
+  blocks: {
+    list: () => request<{ blocks: BlockedUser[] }>('/api/blocks'),
+    add: (userId: string) => request<{ success: boolean; created: boolean }>('/api/blocks', json('POST', { userId })),
+    remove: (userId: string) => request<{ success: boolean }>(`/api/blocks/${encodeURIComponent(userId)}`, json('DELETE')),
+  },
+  mutes: {
+    list: () => request<{ mutes: MutedUser[] }>('/api/mutes'),
+    add: (userId: string) => request<{ success: boolean; created: boolean }>('/api/mutes', json('POST', { userId })),
+    remove: (userId: string) => request<{ success: boolean }>(`/api/mutes/${encodeURIComponent(userId)}`, json('DELETE')),
+  },
+  reports: {
+    submit: (input: { category: string; details?: string; userId?: string; messageId?: string }) =>
+      request<{ report: ReporterReport }>('/api/reports', json('POST', input)),
+    mine: () => request<{ reports: ReporterReport[] }>('/api/reports/mine'),
+  },
+  support: {
+    list: () => request<{ tickets: Ticket[] }>('/api/support/tickets'),
+    create: (input: { subject: string; category: string; description: string }) => request<{ ticket: Ticket }>('/api/support/tickets', json('POST', input)),
+    get: (id: string) => request<{ ticket: Ticket; messages: TicketMessage[] }>(`/api/support/tickets/${encodeURIComponent(id)}`),
+    reply: (id: string, body: string) => request<{ message: TicketMessage }>(`/api/support/tickets/${encodeURIComponent(id)}/replies`, json('POST', { body })),
+  },
+  policy: {
+    status: () => request<PolicyStatus>('/api/policy/status'),
+    accept: (version: string, acknowledged: string[]) => request<{ success: boolean; acceptedAt: string; version: string }>('/api/policy/accept', json('POST', { version, acknowledged })),
+  },
+  system: {
+    capabilities: () => request<{ capabilities: Capabilities }>('/api/system/capabilities'),
+    cleanupStatus: () => request<CleanupStatus>('/api/system/cleanup-status'),
+  },
+  admin: {
+    overview: () => request<AdminOverview>('/api/admin/overview'),
+    users: (q: string) => request<{ users: AdminAccount[] }>(`/api/admin/users${qs({ q })}`),
+    user: (id: string) => request<{ account: AdminAccount; suspension: Stat<{ reason: string; suspendedAt: string; until: string | null } | null>; history: Stat<ModerationAction[]>; reportsAgainst: Stat<AdminReport[]> }>(`/api/admin/users/${id}`),
+    suspend: (id: string, input: { reason: string; durationHours?: number | null; reference?: string }) => request<{ suspension: unknown }>(`/api/admin/users/${id}/suspend`, json('POST', input)),
+    reinstate: (id: string, reason: string) => request<{ reinstated: boolean }>(`/api/admin/users/${id}/reinstate`, json('POST', { reason })),
+    reports: (f: { status?: string; category?: string; cursor?: string }) => request<Page<AdminReport>>(`/api/admin/reports${qs(f)}`),
+    report: (id: string) => request<{ report: AdminReport }>(`/api/admin/reports/${id}`),
+    updateReport: (id: string, patch: { status?: string; decision?: string }) => request<{ report: AdminReport }>(`/api/admin/reports/${id}`, json('PATCH', patch)),
+    tickets: (f: { status?: string; priority?: string; category?: string; cursor?: string }) => request<Page<AdminTicket>>(`/api/admin/support/tickets${qs(f)}`),
+    ticket: (id: string) => request<{ ticket: AdminTicket; messages: TicketMessage[] }>(`/api/admin/support/tickets/${id}`),
+    replyTicket: (id: string, body: string, status?: string) => request<{ message: TicketMessage }>(`/api/admin/support/tickets/${id}/replies`, json('POST', { body, status })),
+    updateTicket: (id: string, patch: { status?: string; priority?: string; resolutionNote?: string }) => request<{ ticket: AdminTicket }>(`/api/admin/support/tickets/${id}`, json('PATCH', patch)),
+    actions: (f: { targetUserId?: string; cursor?: string }) => request<Page<ModerationAction>>(`/api/admin/moderation-actions${qs(f)}`),
   },
 };

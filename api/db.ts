@@ -21,7 +21,6 @@ const REQUIRED_COLUMNS = {
   friend_requests: ['id', 'from_user_id', 'to_user_id', 'status', 'created_at'],
   notification_states: ['user_id', 'from_user_id', 'unread_count', 'last_message_at'],
   message_reactions: ['id', 'message_id', 'user_id', 'emoji', 'created_at'],
-  message_reports: ['id', 'reporter_id', 'message_id', 'reason', 'created_at'],
 };
 
 export async function validateSchema(): Promise<Record<string, { exists: boolean; missing: string[] }>> {
@@ -78,7 +77,7 @@ export async function migrate() {
         END IF;
       END $$;
 
-      CREATE SEQUENCE IF NOT EXISTS users_unique_id_seq START 0 MINVALUE 0;
+      CREATE SEQUENCE IF NOT EXISTS users_unique_id_seq START 1 MINVALUE 0;
 
       DO $$
       BEGIN
@@ -124,15 +123,6 @@ export async function migrate() {
         UNIQUE(message_id, user_id, emoji)
       );
 
-      CREATE TABLE IF NOT EXISTS message_reports (
-        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-        reporter_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        message_id UUID NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
-        reason TEXT DEFAULT '',
-        created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-        UNIQUE(reporter_id, message_id)
-      );
-
       CREATE TABLE IF NOT EXISTS notification_states (
         user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         from_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -150,8 +140,6 @@ export async function migrate() {
       CREATE INDEX IF NOT EXISTS idx_messages_sender ON messages(sender_id);
       CREATE INDEX IF NOT EXISTS idx_reactions_message ON message_reactions(message_id);
       CREATE INDEX IF NOT EXISTS idx_reactions_user ON message_reactions(user_id);
-      CREATE INDEX IF NOT EXISTS idx_reports_message ON message_reports(message_id);
-      CREATE INDEX IF NOT EXISTS idx_reports_reporter ON message_reports(reporter_id);
       CREATE INDEX IF NOT EXISTS idx_messages_reply_to ON messages(reply_to_id);
       CREATE INDEX IF NOT EXISTS idx_notifications_user ON notification_states(user_id);
 

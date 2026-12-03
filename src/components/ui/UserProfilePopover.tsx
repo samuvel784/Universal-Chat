@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { UserPlus, UserCheck, Clock, X, Loader2 } from 'lucide-react';
+import { Ban, BellOff, Bell, Flag, UserPlus, UserCheck, Clock, X, Loader2 } from 'lucide-react';
+import { useUserSafety } from '../safety/useUserSafety';
+import { useToast } from './toast-context';
 import { api } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { cn } from '../../lib/utils';
@@ -15,7 +17,10 @@ export default function UserProfilePopover({ user, children }: UserProfilePopove
   const [friendStatus, setFriendStatus] = useState<'none' | 'pending_sent' | 'pending_received' | 'friends' | 'loading'>('none');
   const [actionLoading, setActionLoading] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user: me } = useAuth();
+  const toast = useToast();
+  const safety = useUserSafety({ userId: user.id, userName: user.name });
+  const isSelf = me?.id === user.id;
 
   useEffect(() => {
     if (!open) return;
@@ -50,14 +55,16 @@ export default function UserProfilePopover({ user, children }: UserProfilePopove
       } else if (friendStatus === 'pending_received') {
         // First find the request ID - for simplicity, accept via search
         const inc = await api.friends.incoming();
-        const req = inc.requests.find((r: any) => r.user_id === user.id);
+        const req = inc.requests.find((r) => (r as { user_id?: string }).user_id === user.id);
         if (req) await api.friends.acceptRequest(req.id as string);
         setFriendStatus('friends');
       } else if (friendStatus === 'friends') {
         await api.friends.remove(user.id);
         setFriendStatus('none');
       }
-    } catch { /* ignore */ }
+    } catch (err) {
+      toast.show((err as { error?: string }).error || 'That action could not be completed.', 'error');
+    }
     setActionLoading(false);
   };
 
@@ -98,8 +105,9 @@ export default function UserProfilePopover({ user, children }: UserProfilePopove
               <h4 className="text-sm font-bold text-gray-900 dark:text-white">{user.name}</h4>
             </div>
             <div className="px-4 pb-4 flex gap-2">
-              {isAuthenticated && (
+              {isAuthenticated && !isSelf && !safety.isBlocked && (
                 <button
+                  type="button"
                   onClick={handleAction}
                   disabled={actionLoading || friendStatus === 'loading'}
                   className={cn(
@@ -114,9 +122,19 @@ export default function UserProfilePopover({ user, children }: UserProfilePopove
                 </button>
               )}
             </div>
+            {isAuthenticated && !isSelf && (
+              <div className="flex items-center justify-around border-t border-gray-200/60 dark:border-white/10 px-2 py-1" role="group" aria-label={`Safety actions for ${user.name}`}>
+                <button type="button" onClick={() => void safety.toggleMute()} aria-pressed={safety.isMuted} aria-label={safety.isMuted ? `Unmute notifications from ${user.name}` : `Mute notifications from ${user.name}`} title={safety.isMuted ? 'Unmute' : 'Mute notifications'} className="p-2.5 rounded-lg text-gray-500 hover:text-indigo-500 touch-manipulation">{safety.isMuted ? <Bell size={16} aria-hidden="true" /> : <BellOff size={16} aria-hidden="true" />}</button>
+                {safety.isBlocked
+                  ? <button type="button" onClick={() => void safety.unblock()} aria-label={`Unblock ${user.name}`} title="Unblock" className="p-2.5 rounded-lg text-red-500 touch-manipulation"><Ban size={16} aria-hidden="true" /></button>
+                  : <button type="button" onClick={safety.requestBlock} aria-label={`Block ${user.name}`} title="Block" className="p-2.5 rounded-lg text-gray-500 hover:text-red-500 touch-manipulation"><Ban size={16} aria-hidden="true" /></button>}
+                <button type="button" onClick={() => safety.openReport()} aria-label={`Report ${user.name}`} title="Report" className="p-2.5 rounded-lg text-gray-500 hover:text-amber-500 touch-manipulation"><Flag size={16} aria-hidden="true" /></button>
+              </div>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
+      <div onClick={(e) => e.stopPropagation()}>{safety.dialogs}</div>
     </div>
   );
 }

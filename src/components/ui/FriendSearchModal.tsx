@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, X, UserPlus, UserCheck, Clock, Loader2 } from 'lucide-react';
+import { Search, X, UserPlus, UserCheck, Loader2 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { cn } from '../../lib/utils';
 
@@ -80,14 +80,14 @@ export default function FriendSearchModal({ isOpen, onClose, onFriendRequestSent
               <Search size={18} className="text-gray-400 shrink-0" />
               <input
                 ref={inputRef}
-                type="text"
+                type="text" name="friend-search" aria-label="Search people by name or ID" autoComplete="off" spellCheck={false}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search by name or #ID..."
+                placeholder="Search by name or #ID…"
                 className="flex-1 bg-transparent border-none focus:ring-0 text-sm text-gray-900 dark:text-white outline-none placeholder-gray-400"
               />
-              <button onClick={onClose} className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-all">
-                <X size={18} />
+              <button type="button" onClick={onClose} aria-label="Close" className="p-2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-[color,background-color,border-color,box-shadow,transform,opacity]">
+                <X size={18} aria-hidden="true" />
               </button>
             </div>
 
@@ -138,7 +138,7 @@ export default function FriendSearchModal({ isOpen, onClose, onFriendRequestSent
                       onClick={() => sendRequest(user.id as string)}
                       disabled={sendingTo === user.id || sent}
                       className={cn(
-                        "shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold transition-all",
+                        "shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold transition-[color,background-color,border-color,box-shadow,transform,opacity]",
                         sent
                           ? "bg-gray-100 dark:bg-gray-700 text-gray-400 cursor-default"
                           : "bg-indigo-600 text-white hover:bg-indigo-700 shadow-md shadow-indigo-500/20"

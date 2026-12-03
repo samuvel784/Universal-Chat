@@ -1,11 +1,16 @@
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronDown, Reply, Copy, Pencil, Trash2, MessageSquare, Flag, VolumeX, SmilePlus, Clock, Check, CheckCheck, MessageCircle } from 'lucide-react';
+import { ChevronDown, Reply, Copy, Pencil, Trash2, MessageSquare, Flag, Bell, BellOff, Ban, SmilePlus, Clock, Check, CheckCheck, MessageCircle } from 'lucide-react';
 import type { Message, Identity } from '../../types';
 import { cn } from '../../lib/utils';
 import { renderMarkdown } from '../../lib/markdown';
 import UserProfilePopover from '../ui/UserProfilePopover';
+import { loadSettings, type ChatSettings } from '../../lib/settings';
+
+export type MessageUserAction = 'report' | 'block' | 'mute' | 'unmute';
+
+const PROSE_BY_SIZE: Record<ChatSettings['fontSize'], string> = { sm: 'prose-sm', md: 'prose-base', lg: 'prose-lg' };
 
 const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 
@@ -16,8 +21,10 @@ interface MessageListProps {
   onCopyMessage?: (text: string) => void;
   onEditMessage?: (messageId: string, newText: string) => void;
   onDeleteMessage?: (messageId: string) => void;
-  onReportMessage?: (messageId: string) => void;
-  onMuteUser?: (userId: string) => void;
+  /** Report / block / mute actions from a message's menu. The parent owns confirmation and persistence. */
+  onUserAction?: (message: Message, action: MessageUserAction) => void;
+  /** Ids of muted senders (notifications are silenced; their messages stay visible). */
+  mutedUserIds?: string[];
   onReaction?: (messageId: string, emoji: string) => void;
   onMessageSeen?: (messageId: string) => void;
   isLoading?: boolean;
@@ -93,14 +100,14 @@ const ReactionBar: React.FC<{ reactions?: Record<string, string[]>; currentUserI
         <button
           key={emoji}
           onClick={() => onReact(emoji)}
-          className={cn("flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs transition-all hover:scale-105", users.includes(currentUserId || '') ? "bg-indigo-100 dark:bg-indigo-900/40" : "bg-white/50 dark:bg-gray-800/50 hover:bg-gray-100 dark:hover:bg-gray-700/50")}
+          className={cn("flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs transition-[color,background-color,border-color,box-shadow,transform,opacity] hover:scale-105", users.includes(currentUserId || '') ? "bg-indigo-100 dark:bg-indigo-900/40" : "bg-white/50 dark:bg-gray-800/50 hover:bg-gray-100 dark:hover:bg-gray-700/50")}
         >
           <span className="text-sm">{emoji}</span>
           <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">{users.length}</span>
         </button>
       ))}
       <div className="relative">
-        <button onClick={() => setShowPicker(!showPicker)} className="p-0.5 rounded-full opacity-0 group-hover:opacity-100 hover:bg-gray-100 dark:hover:bg-gray-700 transition-all" title="Add reaction">
+        <button onClick={() => setShowPicker(!showPicker)} className="p-0.5 rounded-full opacity-0 group-hover:opacity-100 hover:bg-gray-100 dark:hover:bg-gray-700 transition-[color,background-color,border-color,box-shadow,transform,opacity]" title="Add reaction">
           <SmilePlus size={14} className="text-gray-400" />
         </button>
         <AnimatePresence>
@@ -130,13 +137,16 @@ interface MessageBubbleProps {
   onDelete: () => void;
   onReport: () => void;
   onMute: () => void;
+  onBlock: () => void;
+  senderMuted: boolean;
+  proseClass: string;
   onReact: (emoji: string) => void;
   onViewThread?: () => void;
 }
 
 const MessageBubble: React.FC<MessageBubbleProps> = React.memo(({
   message, isMe, showHeader, replyMessage, threadReplies, currentUserId,
-  onReply, onCopy, onEdit, onDelete, onReport, onMute, onReact, onViewThread,
+  onReply, onCopy, onEdit, onDelete, onReport, onMute, onBlock, senderMuted, proseClass, onReact, onViewThread,
 }) => {
   const [isHovered, setIsHovered] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -211,7 +221,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = React.memo(({
     >
       {!isMe && showHeader && (
         <UserProfilePopover user={{ id: message.senderId, name: message.senderName, avatarColor: message.senderAvatarColor }}>
-          <div className="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold shadow-sm shrink-0 mt-1 mr-2 cursor-pointer hover:ring-2 hover:ring-indigo-400 transition-all" style={{ backgroundColor: message.senderAvatarColor }}>
+          <div className="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold shadow-sm shrink-0 mt-1 mr-2 cursor-pointer hover:ring-2 hover:ring-indigo-400 transition-[color,background-color,border-color,box-shadow,transform,opacity]" style={{ backgroundColor: message.senderAvatarColor }}>
             {message.senderName.charAt(0).toUpperCase()}
           </div>
         </UserProfilePopover>
@@ -227,29 +237,31 @@ const MessageBubble: React.FC<MessageBubbleProps> = React.memo(({
               exit={{ opacity: 0, y: 4 }}
               className={cn("flex items-center gap-0.5 px-1.5 py-1 z-20 mb-1 rounded-xl bg-white/80 dark:bg-gray-800/80 backdrop-blur-md border border-white/30 dark:border-white/10 shadow-lg", isMe ? "self-end" : "self-start")}
             >
-              <button onClick={onReply} className="p-3 hover:text-indigo-500 transition-colors" title="Reply"><Reply size={16} /></button>
+              <button type="button" onClick={onReply} className="p-3 hover:text-indigo-500 transition-colors" title="Reply" aria-label="Reply"><Reply size={16} aria-hidden="true" /></button>
               <div className="w-px h-4 bg-gray-300 dark:bg-gray-600 mx-0.5" />
-              <button onClick={onCopy} className="p-3 hover:text-indigo-500 transition-colors" title="Copy"><Copy size={16} /></button>
+              <button type="button" onClick={onCopy} className="p-3 hover:text-indigo-500 transition-colors" title="Copy" aria-label="Copy message"><Copy size={16} aria-hidden="true" /></button>
               {isMe ? (
                 <>
                   <div className="w-px h-4 bg-gray-300 dark:bg-gray-600 mx-0.5" />
-                  <button onClick={() => { setEditText(message.text); setIsEditing(true); setIsHovered(false); }} className="p-3 hover:text-indigo-500 transition-colors" title="Edit"><Pencil size={16} /></button>
+                  <button type="button" onClick={() => { setEditText(message.text); setIsEditing(true); setIsHovered(false); }} className="p-3 hover:text-indigo-500 transition-colors" title="Edit" aria-label="Edit message"><Pencil size={16} aria-hidden="true" /></button>
                   <div className="w-px h-4 bg-gray-300 dark:bg-gray-600 mx-0.5" />
-                  <button onClick={onDelete} className="p-3 hover:text-red-500 transition-colors" title="Delete"><Trash2 size={16} /></button>
+                  <button type="button" onClick={onDelete} className="p-3 hover:text-red-500 transition-colors" title="Delete" aria-label="Delete message"><Trash2 size={16} aria-hidden="true" /></button>
                 </>
               ) : (
                 <>
                   <div className="w-px h-4 bg-gray-300 dark:bg-gray-600 mx-0.5" />
-                  <button onClick={onReport} className="p-3 hover:text-amber-500 transition-colors" title="Report"><Flag size={16} /></button>
+                  <button type="button" onClick={onReport} className="p-3 hover:text-amber-500 transition-colors" title="Report" aria-label="Report message"><Flag size={16} aria-hidden="true" /></button>
                   <div className="w-px h-4 bg-gray-300 dark:bg-gray-600 mx-0.5" />
-                  <button onClick={onMute} className="p-3 hover:text-red-500 transition-colors" title="Mute"><VolumeX size={16} /></button>
+                  <button type="button" onClick={onMute} className="p-3 hover:text-indigo-500 transition-colors" title={senderMuted ? 'Unmute notifications' : 'Mute notifications'} aria-label={senderMuted ? `Unmute notifications from ${message.senderName}` : `Mute notifications from ${message.senderName}`} aria-pressed={senderMuted}>{senderMuted ? <Bell size={16} aria-hidden="true" /> : <BellOff size={16} aria-hidden="true" />}</button>
+                  <div className="w-px h-4 bg-gray-300 dark:bg-gray-600 mx-0.5" />
+                  <button type="button" onClick={onBlock} className="p-3 hover:text-red-500 transition-colors" title="Block user" aria-label={`Block ${message.senderName}`}><Ban size={16} aria-hidden="true" /></button>
                 </>
               )}
             </motion.div>
           )}
         </AnimatePresence>
 
-        <div className={cn("relative px-4 py-2.5 rounded-2xl shadow-sm transition-all duration-200", isMe ? "bg-gradient-to-br from-indigo-600 to-indigo-700 text-white rounded-tr-none shadow-indigo-500/20" : "bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm text-gray-800 dark:text-white rounded-tl-none border border-white/20 dark:border-white/10 shadow-md")}>
+        <div className={cn("relative px-4 py-2.5 rounded-2xl shadow-sm transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200", isMe ? "bg-gradient-to-br from-indigo-600 to-indigo-700 text-white rounded-tr-none shadow-indigo-500/20" : "bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm text-gray-800 dark:text-white rounded-tl-none border border-white/20 dark:border-white/10 shadow-md")}>
           {replyMessage && (
             <div className="mb-2 pl-3 border-l-2 border-indigo-500/50 text-xs text-gray-500 dark:text-gray-400 truncate">
               <span className="font-semibold text-indigo-500/80 dark:text-indigo-400/80">{replyMessage.senderName}</span>
@@ -266,6 +278,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = React.memo(({
             <div className="flex flex-col gap-2">
               <textarea
                 ref={editInputRef}
+                aria-label="Edit message" name="edit-message" autoComplete="off"
                 value={editText}
                 onChange={(e) => setEditText(e.target.value)}
                 onKeyDown={handleEditKeyDown}
@@ -279,7 +292,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = React.memo(({
               </div>
             </div>
           ) : (
-            <div className="prose-sm dark:prose-invert break-words max-w-none" dangerouslySetInnerHTML={{ __html: html }} />
+            <div className={cn(proseClass, "dark:prose-invert break-words max-w-none")} dangerouslySetInnerHTML={{ __html: html }} />
           )}
           <div className={cn("flex items-center gap-1 mt-1 text-[11px] font-semibold tracking-wide", isMe ? "justify-end" : "justify-start")}>
             <span className={cn("opacity-60", isMe ? "text-white/70" : "text-gray-400 dark:text-gray-500")}>
@@ -319,8 +332,12 @@ const MessageBubble: React.FC<MessageBubbleProps> = React.memo(({
 
 const MessageList: React.FC<MessageListProps> = ({
   messages, currentUser, onReply, onCopyMessage, onEditMessage, onDeleteMessage,
-  onReportMessage, onMuteUser, onReaction, onMessageSeen, isLoading, typingText,
+  onUserAction, mutedUserIds, onReaction, onMessageSeen, isLoading, typingText,
 }) => {
+  const settings = useMemo(loadSettings, []);
+  const proseClass = PROSE_BY_SIZE[settings.fontSize];
+  const rowGap = settings.messageDensity === 'compact' ? 'mb-0' : 'mb-1';
+  const muted = useMemo(() => new Set(mutedUserIds ?? []), [mutedUserIds]);
   const parentRef = useRef<HTMLDivElement>(null);
   const [showScrollButton, setShowScrollButton] = useState(false);
   const [expandedThreads, setExpandedThreads] = useState<Set<string>>(new Set());
@@ -403,8 +420,7 @@ const MessageList: React.FC<MessageListProps> = ({
   const handleCopy = useCallback((text: string) => { navigator.clipboard.writeText(text).catch(() => {}); onCopyMessage?.(text); }, [onCopyMessage]);
   const handleEdit = useCallback((messageId: string, newText: string) => { onEditMessage?.(messageId, newText); }, [onEditMessage]);
   const handleDelete = useCallback((messageId: string) => { onDeleteMessage?.(messageId); }, [onDeleteMessage]);
-  const handleReport = useCallback((messageId: string) => { onReportMessage?.(messageId); }, [onReportMessage]);
-  const handleMute = useCallback((userId: string) => { onMuteUser?.(userId); }, [onMuteUser]);
+  const handleAction = useCallback((message: Message, action: MessageUserAction) => { onUserAction?.(message, action); }, [onUserAction]);
   const handleReact = useCallback((messageId: string, emoji: string) => { onReaction?.(messageId, emoji); }, [onReaction]);
 
   if (isLoading && messages.length === 0) {
@@ -435,7 +451,7 @@ const MessageList: React.FC<MessageListProps> = ({
 
           return (
             <div key={message.id} data-index={virtualRow.index} data-message-id={message.id} ref={(el) => { if (el) rowVirtualizer.measureElement(el); }} style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${virtualRow.start}px)` }}
-              className={cn("flex flex-col mb-1 animate-fade-in", isMe ? "items-end" : "items-start")}
+              className={cn("flex flex-col animate-fade-in", rowGap, isMe ? "items-end" : "items-start")}
             >
               {showDateSep && (
                 <div className="flex items-center gap-3 w-full py-3 px-1">
@@ -453,8 +469,11 @@ const MessageList: React.FC<MessageListProps> = ({
                 onCopy={() => handleCopy(message.text)}
                 onEdit={(newText) => handleEdit(message.id, newText)}
                 onDelete={() => handleDelete(message.id)}
-                onReport={() => handleReport(message.id)}
-                onMute={() => handleMute(message.senderId)}
+                onReport={() => handleAction(message, 'report')}
+                onMute={() => handleAction(message, muted.has(message.senderId) ? 'unmute' : 'mute')}
+                onBlock={() => handleAction(message, 'block')}
+                senderMuted={muted.has(message.senderId)}
+                proseClass={proseClass}
                 onReact={(emoji) => handleReact(message.id, emoji)}
                 onViewThread={() => toggleThread(message.id)}
               />
@@ -472,8 +491,11 @@ const MessageList: React.FC<MessageListProps> = ({
                         onCopy={() => handleCopy(reply.text)}
                         onEdit={(newText) => handleEdit(reply.id, newText)}
                         onDelete={() => handleDelete(reply.id)}
-                        onReport={() => handleReport(reply.id)}
-                        onMute={() => handleMute(reply.senderId)}
+                        onReport={() => handleAction(reply, 'report')}
+                        onMute={() => handleAction(reply, muted.has(reply.senderId) ? 'unmute' : 'mute')}
+                        onBlock={() => handleAction(reply, 'block')}
+                        senderMuted={muted.has(reply.senderId)}
+                        proseClass={proseClass}
                         onReact={(emoji) => handleReact(reply.id, emoji)}
                       />
                     </div>
@@ -489,7 +511,7 @@ const MessageList: React.FC<MessageListProps> = ({
         {showScrollButton && (
           <motion.button initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.8 }}
             onClick={() => scrollToBottom(true)}
-            className="absolute bottom-6 right-6 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full shadow-xl flex items-center justify-center text-gray-600 dark:text-gray-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:scale-105 transition-all z-20"
+            className="absolute bottom-6 right-6 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full shadow-xl flex items-center justify-center text-gray-600 dark:text-gray-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:scale-105 transition-[color,background-color,border-color,box-shadow,transform,opacity] z-20"
           >
             {newMessageCount > 0 ? (
               <span className="px-3 py-2 text-xs font-bold flex items-center gap-1.5">

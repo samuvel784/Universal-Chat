@@ -79,7 +79,7 @@ export default function FriendRequestList({ isOpen, onClose, onRequestProcessed 
           >
             <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200 dark:border-gray-700">
               <h3 className="text-sm font-bold text-gray-900 dark:text-white">Friend Requests</h3>
-              <button onClick={onClose} className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-all">
+              <button onClick={onClose} className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-[color,background-color,border-color,box-shadow,transform,opacity]">
                 <X size={18} />
               </button>
             </div>
@@ -116,14 +116,14 @@ export default function FriendRequestList({ isOpen, onClose, onRequestProcessed 
                     <button
                       onClick={() => handleAccept(req.id as string)}
                       disabled={processing === req.id}
-                      className="p-2 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-all disabled:opacity-50"
+                      className="p-2 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-[color,background-color,border-color,box-shadow,transform,opacity] disabled:opacity-50"
                     >
                       {processing === req.id ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
                     </button>
                     <button
                       onClick={() => handleReject(req.id as string)}
                       disabled={processing === req.id}
-                      className="p-2 bg-red-500/10 text-red-500 rounded-xl hover:bg-red-500/20 transition-all disabled:opacity-50"
+                      className="p-2 bg-red-500/10 text-red-500 rounded-xl hover:bg-red-500/20 transition-[color,background-color,border-color,box-shadow,transform,opacity] disabled:opacity-50"
                     >
                       <X size={14} />
                     </button>

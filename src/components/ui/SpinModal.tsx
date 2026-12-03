@@ -124,7 +124,7 @@ export default function SpinModal({ isOpen, onClose, uniqueId }: SpinModalProps)
               {phase === 'idle' && (
                 <button
                   onClick={spin}
-                  className="w-full py-3 bg-gradient-to-br from-indigo-600 to-purple-600 text-white font-bold rounded-xl shadow-lg shadow-indigo-500/30 hover:from-indigo-700 hover:to-purple-700 transition-all active:scale-[0.98] flex items-center justify-center gap-2"
+                  className="w-full py-3 bg-gradient-to-br from-indigo-600 to-purple-600 text-white font-bold rounded-xl shadow-lg shadow-indigo-500/30 hover:from-indigo-700 hover:to-purple-700 transition-[color,background-color,border-color,box-shadow,transform,opacity] active:scale-[0.98] flex items-center justify-center gap-2"
                 >
                   <Sparkles size={18} />
                   Get Your ID
@@ -157,7 +157,7 @@ export default function SpinModal({ isOpen, onClose, uniqueId }: SpinModalProps)
                   </motion.div>
                   <button
                     onClick={onClose}
-                    className="w-full py-3 bg-white/5 border border-white/10 text-white font-bold rounded-xl hover:bg-white/10 transition-all active:scale-[0.98]"
+                    className="w-full py-3 bg-white/5 border border-white/10 text-white font-bold rounded-xl hover:bg-white/10 transition-[color,background-color,border-color,box-shadow,transform,opacity] active:scale-[0.98]"
                   >
                     Start Chatting
                   </button>

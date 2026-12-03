@@ -1,5 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo, type ReactNode } from 'react';
-import { api, setToken, clearToken } from '../lib/api';
+import { api, setToken, clearToken, type ApiRequestError } from '../lib/api';
+import { clearChatCache } from '../lib/chatCache';
+import { useSafetyStore } from '../store/useSafetyStore';
 
 interface AuthUser {
   id: string;
@@ -14,12 +16,19 @@ interface AuthUser {
   unique_id: number | null;
   last_profile_edit: string;
   created_at: string;
+  /** UI hint only. Every admin API call is authorised again by the server. */
+  isAdmin?: boolean;
+}
+
+export interface SuspensionNotice {
+  until: string | null;
 }
 
 interface AuthContextValue {
   user: AuthUser | null;
   isLoading: boolean;
   isAuthenticated: boolean;
+  suspension: SuspensionNotice | null;
   login: (idToken: string) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
@@ -30,14 +39,21 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [suspension, setSuspension] = useState<SuspensionNotice | null>(null);
 
   const refresh = useCallback(async () => {
     try {
       const res = await api.auth.me();
       setUser(res.user as unknown as AuthUser);
-    } catch {
-      clearToken();
-      setUser(null);
+      setSuspension(null);
+    } catch (err) {
+      const e = err as Partial<ApiRequestError>;
+      // Only a definite "not signed in" / "suspended" answer drops the session; a network blip must not log people out.
+      if (e.status === 401 || e.status === 403 || e.status === 404) {
+        if (e.code === 'ACCOUNT_SUSPENDED') setSuspension({ until: (e.until as string | null) ?? null });
+        clearToken();
+        setUser(null);
+      }
     }
   }, []);
 
@@ -46,20 +62,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const login = useCallback(async (idToken: string) => {
-    console.debug('[auth] login: credential type=%s length=%d prefix=%s...', typeof idToken, idToken?.length || 0, (idToken || '').slice(0, 20));
-    const res = await api.auth.google(idToken);
-    console.debug('[auth] login: response OK, token=%s user=%s', res.token ? 'set' : 'MISSING', res.user ? 'received' : 'MISSING');
-    setToken(res.token);
-    setUser(res.user as unknown as AuthUser);
+    try {
+      const res = await api.auth.google(idToken);
+      setToken(res.token);
+      setUser(res.user as unknown as AuthUser);
+      setSuspension(null);
+    } catch (err) {
+      const e = err as Partial<ApiRequestError>;
+      if (e.code === 'ACCOUNT_SUSPENDED') setSuspension({ until: (e.until as string | null) ?? null });
+      throw err;
+    }
   }, []);
 
   const logout = useCallback(async () => {
     try { await api.auth.logout(); } catch { /* ignore */ }
     clearToken();
+    useSafetyStore.getState().reset();
+    // Signing out removes locally cached chat messages so they don't linger on shared devices.
+    try { await clearChatCache(); } catch { /* ignore */ }
     setUser(null);
   }, []);
 
-  const value = useMemo(() => ({ user, isLoading, isAuthenticated: !!user, login, logout, refresh }), [user, isLoading, login, logout, refresh]);
+  const value = useMemo(() => ({ user, isLoading, isAuthenticated: !!user, suspension, login, logout, refresh }), [user, isLoading, suspension, login, logout, refresh]);
 
   return (
     <AuthContext.Provider value={value}>

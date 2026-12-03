@@ -33,7 +33,7 @@ export class ErrorBoundary extends Component<Props, State> {
             </p>
             <button
               onClick={() => { this.setState({ hasError: false }); window.location.href = '/'; }}
-              className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-br from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-bold text-sm rounded-xl shadow-lg shadow-indigo-500/30 transition-all active:scale-[0.98]"
+              className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-br from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-bold text-sm rounded-xl shadow-lg shadow-indigo-500/30 transition-[color,background-color,border-color,box-shadow,transform,opacity] active:scale-[0.98]"
             >
               <RotateCcw size={16} />
               Reload

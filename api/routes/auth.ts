@@ -1,135 +1,110 @@
-import { Router, Request, Response } from 'express';
-import rateLimit from 'express-rate-limit';
-import pool from '../db.js';
+import { Router, type CookieOptions } from 'express';
+import { ApiError, FeatureUnavailableError, asyncHandler, badRequest, notFound } from '../lib/errors.js';
+import { logger } from '../lib/logger.js';
 import { verifyGoogleToken, signJwt } from '../auth.js';
 import { requireAuth } from '../middleware/auth.js';
+import type { RouteContext } from './context.js';
+import type { ModerationRepository } from '../repositories/types.js';
 
-const router = Router();
+const cookieOptions = (): CookieOptions => ({ httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax' });
 
-const googleAuthLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  max: 20,
-  standardHeaders: true,
-  legacyHeaders: false,
-});
-
-router.get('/client-id', (_req: Request, res: Response) => {
-  res.json({ clientId: process.env.GOOGLE_CLIENT_ID || '' });
-});
-
-router.post('/google', googleAuthLimiter, async (req: Request, res: Response) => {
+async function activeSuspension(moderation: ModerationRepository, userId: string) {
   try {
-    const { idToken } = req.body;
-    console.debug('[auth] POST /google body keys=%s', Object.keys(req.body).join(','));
-    if (!idToken || typeof idToken !== 'string') {
-      console.debug('[auth] Missing or invalid idToken: type=%s', typeof idToken);
-      res.status(400).json({ error: 'Missing idToken' });
-      return;
+    return await moderation.getActiveSuspension(userId);
+  } catch (err) {
+    if (err instanceof FeatureUnavailableError) return null; // no table => nobody can be suspended yet
+    throw err;
+  }
+}
+
+const suspendedError = (until: string | null) => new ApiError(403, 'ACCOUNT_SUSPENDED', 'This account is suspended.', { until });
+
+const USER_COLUMNS = `id, google_id, email, display_name, avatar_url, COALESCE(avatar_color, '#6366F1') AS avatar_color,
+  bio, custom_status, status, unique_id, last_profile_edit, created_at`;
+
+export function createAuthRouter(c: RouteContext, moderation: ModerationRepository): Router {
+  const r = Router();
+
+  r.get('/client-id', (_req, res) => { res.json({ clientId: process.env.GOOGLE_CLIENT_ID || '' }); });
+
+  r.post('/google', c.limiters.auth, asyncHandler(async (req, res) => {
+    const idToken = (req.body as { idToken?: unknown } | undefined)?.idToken;
+    if (typeof idToken !== 'string' || idToken.length < 20 || idToken.length > 4096) throw badRequest('Missing idToken', 'VALIDATION_ERROR');
+
+    let googleUser;
+    try {
+      googleUser = await verifyGoogleToken(idToken);
+    } catch {
+      throw new ApiError(401, 'AUTH_FAILED', 'Authentication failed');
     }
-    console.debug('[auth] idToken received: length=%d prefix=%s...', idToken.length, idToken.slice(0, 20));
-    console.debug('[auth] GOOGLE_CLIENT_ID loaded: length=%d suffix=...%s', (process.env.GOOGLE_CLIENT_ID || '').length, (process.env.GOOGLE_CLIENT_ID || '').slice(-4));
 
-    const googleUser = await verifyGoogleToken(idToken);
-
-    const countResult = await pool.query('SELECT COUNT(*) AS cnt FROM users');
+    const countResult = await c.pool.query('SELECT COUNT(*) AS cnt FROM users');
     if (parseInt(countResult.rows[0].cnt, 10) === 0) {
-      await pool.query("ALTER SEQUENCE users_unique_id_seq RESTART WITH 0");
+      // #000000 is reserved for the owner (first administrator); regular accounts start at #000001.
+      await c.pool.query('ALTER SEQUENCE users_unique_id_seq RESTART WITH 1');
     }
-
-    const result = await pool.query(
+    const result = await c.pool.query(
       `INSERT INTO users (google_id, email, display_name, avatar_url, last_profile_edit)
        VALUES ($1, $2, $3, $4, NULL)
-       ON CONFLICT (google_id) DO UPDATE SET
-         email = EXCLUDED.email,
-         status = 'online'
-        RETURNING id, google_id, email, display_name, avatar_url, bio, custom_status, status, unique_id, last_profile_edit, created_at`,
-      [googleUser.googleId, googleUser.email, googleUser.name, googleUser.picture]
+       ON CONFLICT (google_id) DO UPDATE SET email = EXCLUDED.email
+       RETURNING ${USER_COLUMNS}`,
+      [googleUser.googleId, googleUser.email, googleUser.name, googleUser.picture],
     );
+    const user = result.rows[0];
 
-    let user = result.rows[0];
-    if (user.avatar_color == null) {
-      user.avatar_color = '#6366F1';
-    }
+    const suspension = await activeSuspension(moderation, user.id);
+    if (suspension) throw suspendedError(suspension.until);
 
+    await c.pool.query("UPDATE users SET status = 'online', last_active_at = NOW() WHERE id = $1", [user.id]);
+    user.status = 'online';
     if (user.unique_id == null) {
-      const idResult = await pool.query(
-        `UPDATE users SET unique_id = nextval('users_unique_id_seq') WHERE id = $1 RETURNING unique_id`,
-        [user.id]
-      );
-      user.unique_id = idResult.rows[0].unique_id;
+      let assigned: number | null = null;
+      if (c.isAdminEmail(user.email)) {
+        // Reserve the owner id (#000000) for an administrator if it is still free.
+        try {
+          const reserved = await c.pool.query(
+            `UPDATE users SET unique_id = 0
+             WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM users WHERE unique_id = 0)
+             RETURNING unique_id`,
+            [user.id],
+          );
+          if (reserved.rows.length > 0) assigned = reserved.rows[0].unique_id;
+        } catch (err) {
+          if ((err as { code?: string }).code !== '23505') throw err;
+        }
+      }
+      if (assigned == null) {
+        const idResult = await c.pool.query("UPDATE users SET unique_id = nextval('users_unique_id_seq') WHERE id = $1 RETURNING unique_id", [user.id]);
+        assigned = idResult.rows[0].unique_id;
+      }
+      user.unique_id = assigned;
     }
 
     const token = signJwt({ userId: user.id, email: user.email });
+    res.cookie('chat_token', token, { ...cookieOptions(), maxAge: 7 * 24 * 60 * 60 * 1000 });
+    res.json({ token, user: { ...user, isAdmin: c.isAdminEmail(user.email) } });
+  }));
 
-    res.cookie('chat_token', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+  r.get('/me', requireAuth, asyncHandler(async (req, res) => {
+    const { rows } = await c.pool.query(`SELECT ${USER_COLUMNS} FROM users WHERE id = $1`, [req.user!.userId]);
+    if (rows.length === 0) throw notFound('User not found');
+    const suspension = await activeSuspension(moderation, rows[0].id);
+    if (suspension) throw suspendedError(suspension.until);
+    res.json({ user: { ...rows[0], isAdmin: c.isAdminEmail(rows[0].email) } });
+  }));
 
-    res.json({ token, user });
-  } catch (err) {
-    const authErr = err as Error & { code?: string };
-    console.error('[auth] google auth FAILED');
-    console.error('[auth] error name:', authErr?.name);
-    console.error('[auth] error message:', authErr?.message);
-    if (authErr?.code) console.error('[auth] error code (PG):', authErr.code);
-    if ((authErr as any)?.stack) console.error('[auth] error stack:', (authErr as any).stack?.slice(0, 500));
-
-    // Database errors (schema, connection) → 500
-    if (authErr?.code?.startsWith('42') || // PostgreSQL syntax/undefined column
-        authErr?.code === 'ECONNREFUSED' ||
-        authErr?.code === 'ETIMEOUT' ||
-        authErr?.message?.includes('column') ||
-        authErr?.message?.includes('relation') ||
-        authErr?.message?.includes('does not exist')) {
-      res.status(500).json({ error: 'Server error' });
-      return;
-    }
-    // Token verification errors → 401
-    res.status(401).json({ error: 'Authentication failed' });
-  }
-});
-
-router.get('/me', requireAuth, async (req: Request, res: Response) => {
-  try {
-    const result = await pool.query(
-      `SELECT id, google_id, email, display_name, avatar_url,
-         COALESCE(avatar_color, '#6366F1') AS avatar_color,
-         bio, custom_status, status, unique_id, last_profile_edit, created_at
-        FROM users WHERE id = $1`,
-      [req.user!.userId]
-    );
-    if (result.rows.length === 0) {
-      res.status(404).json({ error: 'User not found' });
-      return;
-    }
-    res.json({ user: result.rows[0] });
-  } catch {
-    res.status(500).json({ error: 'Server error' });
-  }
-});
-
-router.delete('/me', requireAuth, async (req: Request, res: Response) => {
-  try {
-    await pool.query('DELETE FROM users WHERE id = $1', [req.user!.userId]);
-    res.clearCookie('chat_token', { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax' });
+  r.delete('/me', requireAuth, asyncHandler(async (req, res) => {
+    await c.pool.query('DELETE FROM users WHERE id = $1', [req.user!.userId]);
+    res.clearCookie('chat_token', cookieOptions());
+    logger.info('account deleted', { userId: req.user!.userId });
     res.json({ success: true });
-  } catch (err) {
-    console.error('Account deletion error:', err);
-    res.status(500).json({ error: 'Failed to delete account' });
-  }
-});
+  }));
 
-router.post('/logout', requireAuth, async (req: Request, res: Response) => {
-  try {
-    await pool.query('UPDATE users SET status = $1 WHERE id = $2', ['offline', req.user!.userId]);
-    res.clearCookie('chat_token', { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax' });
+  r.post('/logout', requireAuth, asyncHandler(async (req, res) => {
+    await c.pool.query("UPDATE users SET status = 'offline', last_active_at = NOW() WHERE id = $1", [req.user!.userId]);
+    res.clearCookie('chat_token', cookieOptions());
     res.json({ success: true });
-  } catch {
-    res.status(500).json({ error: 'Server error' });
-  }
-});
+  }));
 
-export default router;
+  return r;
+}

@@ -1,85 +1,66 @@
-import { useEffect, useRef } from 'react';
-import { supabase } from '../lib/supabase';
+import { useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useChatStore } from '../store/useChatStore';
+import { api } from '../lib/api';
 
+/**
+ * Online list without a paid realtime service.
+ *
+ * The server marks an account online when it signs in and offline when it signs out.
+ * We poll the friend list while the tab is visible and derive the online section from
+ * that. This is deliberately friends-only: you never see strangers in the sidebar.
+ */
 export default function PresenceTracker() {
-  const { user, isAuthenticated } = useAuth();
-  const addOnlineUser = useChatStore((s) => s.addOnlineUser);
-  const removeOnlineUser = useChatStore((s) => s.removeOnlineUser);
-  const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const { isAuthenticated } = useAuth();
+  const setOnlineUsers = useChatStore((s) => s.setOnlineUsers);
 
   useEffect(() => {
-    if (!isAuthenticated || !user) return;
+    if (!isAuthenticated) {
+      setOnlineUsers([]);
+      return;
+    }
 
-    const identityId = user.id;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
-    const channel = supabase.channel('presence-global', {
-      config: {
-        presence: {
-          key: identityId,
-        },
-      },
-    });
-
-    channel
-      .on('presence', { event: 'sync' }, () => {
-        const state = channel.presenceState();
-        for (const key in state) {
-          const presences = state[key] as { user_id: string; user_name: string; avatar_color: string; online_at: string }[];
-          for (const p of presences) {
-            addOnlineUser({
-              id: p.user_id,
-              name: p.user_name,
-              avatarColor: p.avatar_color || '#6366F1',
+    const load = async () => {
+      try {
+        await api.presence.heartbeat();
+        const res = await api.friends.list();
+        if (cancelled) return;
+        const friends = Array.isArray(res.friends) ? res.friends as Record<string, unknown>[] : [];
+        setOnlineUsers(
+          friends
+            .filter((f) => f.status === 'online')
+            .map((f) => ({
+              id: f.id as string,
+              name: f.display_name as string,
+              avatarColor: '#6366F1',
               status: 'online',
               lastActive: Date.now(),
-            });
-          }
-        }
-      })
-      .on('presence', { event: 'join' }, ({ newPresences }) => {
-        for (const presence of newPresences) {
-          const p = presence as unknown as { user_id: string; user_name: string; avatar_color: string };
-          addOnlineUser({
-            id: p.user_id,
-            name: p.user_name,
-            avatarColor: p.avatar_color || '#6366F1',
-            status: 'online',
-            lastActive: Date.now(),
-          });
-        }
-      })
-      .on('presence', { event: 'leave' }, ({ leftPresences }) => {
-        for (const presence of leftPresences) {
-          const p = presence as unknown as { user_id: string };
-          removeOnlineUser(p.user_id);
-        }
-      });
-
-    channel.subscribe((status) => {
-      if (status === 'SUBSCRIBED') {
-        channel.track({
-          user_id: identityId,
-          user_name: user.display_name,
-          avatar_color: user.avatar_color || '#6366F1',
-          online_at: new Date().toISOString(),
-        });
+            })),
+        );
+      } catch {
+        // A failed presence refresh must never break chat.
       }
-    });
+      if (!cancelled) timer = setTimeout(load, document.visibilityState === 'hidden' ? 120000 : 30000);
+    };
 
-    const handleBeforeUnload = () => { channel.untrack(); };
-    window.addEventListener('beforeunload', handleBeforeUnload);
+    timer = setTimeout(load, 0);
 
-    channelRef.current = channel;
+    const onVisibility = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (timer) clearTimeout(timer);
+      void load();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
-      window.removeEventListener('beforeunload', handleBeforeUnload);
-      channel.untrack();
-      supabase.removeChannel(channel);
-      channelRef.current = null;
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [isAuthenticated, user, addOnlineUser, removeOnlineUser]);
+  }, [isAuthenticated, setOnlineUsers]);
 
   return null;
 }

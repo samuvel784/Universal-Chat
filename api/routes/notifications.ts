@@ -1,91 +1,62 @@
-import { Router, Request, Response } from 'express';
-import pool from '../db.js';
-import { requireAuth } from '../middleware/auth.js';
-
-const router = Router();
+import { Router } from 'express';
+import { asyncHandler, badRequest } from '../lib/errors.js';
+import { withTransaction } from '../repositories/pg/helpers.js';
+import { bodyObject, isUuid, reqUuid } from '../lib/validate.js';
+import type { RouteContext } from './context.js';
 
 const MAX_RECIPIENTS = 200;
 
-router.post('/message', requireAuth, async (req: Request, res: Response) => {
-  try {
-    const { recipientIds } = req.body as { recipientIds?: string[] };
-    if (!recipientIds || !Array.isArray(recipientIds) || recipientIds.length === 0) {
-      res.status(400).json({ error: 'Missing recipientIds' });
-      return;
-    }
-    if (recipientIds.length > MAX_RECIPIENTS) {
-      res.status(400).json({ error: `Too many recipients (max ${MAX_RECIPIENTS})` });
-      return;
-    }
+export function createNotificationsRouter(c: RouteContext): Router {
+  const r = Router();
 
-    // Verify friendship for each recipient
-    const friendCheck = await pool.query(
-      `SELECT friend_id FROM friends WHERE user_id = $1 AND friend_id = ANY($2::text[])`,
-      [req.user!.userId, recipientIds]
+  r.post('/message', asyncHandler(async (req, res) => {
+    const userId = req.user!.userId;
+    const raw = bodyObject(req.body).recipientIds;
+    if (!Array.isArray(raw) || raw.length === 0) throw badRequest('Missing recipientIds', 'VALIDATION_ERROR');
+    if (raw.length > MAX_RECIPIENTS) throw badRequest(`Too many recipients (max ${MAX_RECIPIENTS})`, 'VALIDATION_ERROR');
+    const recipientIds = [...new Set(raw.map((x) => reqUuid(x, 'recipientIds')))].filter((x) => x !== userId);
+    if (recipientIds.length === 0) { res.json({ success: true }); return; }
+
+    // Only friends of the sender are ever notified.
+    const friends = await c.pool.query<{ friend_id: string }>(
+      'SELECT friend_id FROM friends WHERE user_id = $1 AND friend_id = ANY($2::uuid[])',
+      [userId, recipientIds],
     );
-    const validIds = new Set(friendCheck.rows.map(r => r.friend_id));
+    // Blocked (either direction) and muted recipients get no unread notification.
+    const suppressed = await c.relationships.suppressedRecipients(userId, friends.rows.map((x) => x.friend_id));
+    const targets = friends.rows.map((x) => x.friend_id).filter((id) => !suppressed.has(id));
 
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      for (const recipientId of recipientIds) {
-        if (recipientId === req.user!.userId) continue;
-        if (!validIds.has(recipientId)) continue;
+    await withTransaction(c.pool, async (client) => {
+      for (const target of targets) {
         await client.query(
           `INSERT INTO notification_states (user_id, from_user_id, unread_count, last_message_at)
            VALUES ($1, $2, 1, NOW())
            ON CONFLICT (user_id, from_user_id)
-           DO UPDATE SET unread_count = notification_states.unread_count + 1,
-                         last_message_at = NOW()`,
-          [recipientId, req.user!.userId]
+           DO UPDATE SET unread_count = notification_states.unread_count + 1, last_message_at = NOW()`,
+          [target, userId],
         );
       }
-      await client.query('COMMIT');
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
-
+    });
     res.json({ success: true });
-  } catch (err) {
-    console.error('Notification error:', err);
-    res.status(500).json({ error: 'Server error' });
-  }
-});
+  }));
 
-router.put('/:friendId/read', requireAuth, async (req: Request, res: Response) => {
-  try {
-    const { friendId } = req.params;
-    await pool.query(
-      `UPDATE notification_states SET unread_count = 0
-       WHERE user_id = $1 AND from_user_id = $2`,
-      [req.user!.userId, friendId]
-    );
+  r.put('/:friendId/read', asyncHandler(async (req, res) => {
+    if (!isUuid(req.params.friendId)) throw badRequest('Invalid user id', 'VALIDATION_ERROR');
+    await c.pool.query('UPDATE notification_states SET unread_count = 0 WHERE user_id = $1 AND from_user_id = $2', [req.user!.userId, req.params.friendId]);
     res.json({ success: true });
-  } catch (err) {
-    console.error('Notification read error:', err);
-    res.status(500).json({ error: 'Server error' });
-  }
-});
+  }));
 
-router.get('/', requireAuth, async (req: Request, res: Response) => {
-  try {
-    const result = await pool.query(
-      `SELECT ns.from_user_id, ns.unread_count, ns.last_message_at,
-              u.display_name, u.avatar_url
-       FROM notification_states ns
-       JOIN users u ON u.id = ns.from_user_id
-       WHERE ns.user_id = $1 AND ns.unread_count > 0
-       ORDER BY ns.last_message_at DESC`,
-      [req.user!.userId]
+  r.get('/', asyncHandler(async (req, res) => {
+    const { rows } = await c.pool.query(
+      `SELECT ns.from_user_id, ns.unread_count, ns.last_message_at, u.display_name, u.avatar_url
+         FROM notification_states ns JOIN users u ON u.id = ns.from_user_id
+        WHERE ns.user_id = $1 AND ns.unread_count > 0 ORDER BY ns.last_message_at DESC`,
+      [req.user!.userId],
     );
-    res.json({ notifications: result.rows });
-  } catch (err) {
-    console.error('Notification list error:', err);
-    res.status(500).json({ error: 'Server error' });
-  }
-});
+    const blocks = await c.relationships.blockedIds(req.user!.userId);
+    const hidden = new Set([...blocks.blockedByMe, ...blocks.blockedMe]);
+    res.json({ notifications: rows.filter((n) => !hidden.has(n.from_user_id)) });
+  }));
 
-export default router;
+  return r;
+}

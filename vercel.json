@@ -18,7 +18,7 @@
         { "key": "Cross-Origin-Opener-Policy", "value": "same-origin-allow-popups" },
         { "key": "Cross-Origin-Embedder-Policy", "value": "credentialless" },
         { "key": "Cross-Origin-Resource-Policy", "value": "same-origin" },
-        { "key": "Content-Security-Policy", "value": "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests; connect-src 'self' https://*.vercel.app https://*.supabase.co wss://*.supabase.co https://*.supabase.com wss://*.supabase.com https://accounts.google.com https://oauth2.googleapis.com; script-src 'self' https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; frame-src https://accounts.google.com; img-src 'self' data: blob: https://*.googleusercontent.com https://lh3.googleusercontent.com https://*.supabase.co https://*.supabase.com https://api.dicebear.com;" }
+        { "key": "Content-Security-Policy", "value": "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests; connect-src 'self' https://*.vercel.app https://accounts.google.com https://oauth2.googleapis.com; script-src 'self' https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; frame-src https://accounts.google.com; img-src 'self' data: blob: https://*.googleusercontent.com https://lh3.googleusercontent.com https://api.dicebear.com;" }
       ]
     }
   ]

@@ -1,36 +1,46 @@
-import { Request, Response, NextFunction } from 'express';
-import { verifyJwt, TokenPayload } from '../auth.js';
+import type { NextFunction, Request, Response } from 'express';
+import { verifyJwt, type TokenPayload } from '../auth.js';
+import { isUuid } from '../lib/validate.js';
+import { logger } from '../lib/logger.js';
 
-declare global {
-  namespace Express {
-    interface Request {
-      user?: TokenPayload;
-    }
+declare module 'express-serve-static-core' {
+  interface Request {
+    user?: TokenPayload;
   }
 }
 
-export function requireAuth(req: Request, res: Response, next: NextFunction): void {
+export function extractToken(req: Request): string | null {
   const header = req.headers.authorization;
-  let token: string | null = null;
+  if (header && /^bearer /i.test(header)) return header.slice(7).trim() || null;
+  return typeof req.cookies?.chat_token === 'string' ? req.cookies.chat_token : null;
+}
 
-  if (header && /^bearer /i.test(header)) {
-    token = header.slice(7);
-  } else if (req.cookies?.chat_token) {
-    token = req.cookies.chat_token;
-  }
-
+/** Verifies the JWT and sets `req.user`. The user id always comes from the signed token. */
+export function requireAuth(req: Request, res: Response, next: NextFunction): void {
+  const token = extractToken(req);
   if (!token) {
-    const anonymizedIp = req.ip?.replace(/\.\d+$/, '.0');
-    console.warn(`Auth failure: no token from ${anonymizedIp || 'unknown'}`);
-    res.status(401).json({ error: 'Missing or invalid authorization header' });
+    res.status(401).json({ error: 'Authentication required', code: 'UNAUTHENTICATED' });
     return;
   }
-
   try {
-    req.user = verifyJwt(token);
+    const payload = verifyJwt(token);
+    if (!isUuid(payload.userId)) throw new Error('bad subject');
+    req.user = payload;
     next();
-  } catch (err) {
-    console.warn('Auth failure: invalid or expired token');
-    res.status(401).json({ error: 'Invalid or expired token' });
+  } catch {
+    logger.warn('auth failure: invalid or expired token', { requestId: res.locals.requestId });
+    res.status(401).json({ error: 'Invalid or expired token', code: 'INVALID_TOKEN' });
+  }
+}
+
+/** Best-effort id for rate-limit keys on routes that run before authentication. */
+export function peekUserId(req: Request): string | null {
+  const token = extractToken(req);
+  if (!token) return null;
+  try {
+    const id = verifyJwt(token).userId;
+    return isUuid(id) ? id : null;
+  } catch {
+    return null;
   }
 }

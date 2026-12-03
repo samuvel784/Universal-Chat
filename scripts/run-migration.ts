@@ -74,15 +74,6 @@ async function main() {
         UNIQUE(message_id, user_id, emoji)
       );
 
-      CREATE TABLE IF NOT EXISTS message_reports (
-        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-        reporter_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        message_id UUID NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
-        reason TEXT DEFAULT '',
-        created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-        UNIQUE(reporter_id, message_id)
-      );
-
       CREATE TABLE IF NOT EXISTS notification_states (
         user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         from_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -105,7 +96,7 @@ async function main() {
     `);
     console.log('Migration SQL executed successfully');
 
-    const tables = ['users', 'messages', 'friends', 'friend_requests', 'notification_states', 'message_reactions', 'message_reports'];
+    const tables = ['users', 'messages', 'friends', 'friend_requests', 'notification_states', 'message_reactions'];
     for (const table of tables) {
       const { rows } = await client.query(
         `SELECT column_name FROM information_schema.columns WHERE table_name = $1`, [table]

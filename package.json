@@ -9,10 +9,14 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "migrate": "tsx -e \"import { migrate } from './api/db.js'; await migrate(); process.exit();\""
+    "migrate": "tsx -e \"import { migrate } from './api/db.js'; await migrate(); process.exit();\"",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "typecheck:api": "tsc -p tsconfig.api.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "npm run typecheck && npm run typecheck:api && npm run lint && npm run test && npm run build"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.106.2",
     "@tanstack/react-virtual": "^3.13.24",
     "clsx": "^2.1.1",
     "cookie-parser": "^1.4.7",
@@ -42,6 +46,9 @@
     "@eslint/js": "^10.0.1",
     "@tailwindcss/typography": "^0.5.19",
     "@tailwindcss/vite": "^4.3.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.13",
+    "@types/cookie-parser": "^1.4.10",
     "@types/cors": "^2.8.17",
     "@types/dompurify": "^3.0.5",
     "@types/express": "^4.17.21",
@@ -50,15 +57,19 @@
     "@types/pg": "^8.11.10",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
+    "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.0.1",
     "eslint": "^10.3.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.2",
+    "fake-indexeddb": "^6.2.8",
     "globals": "^17.6.0",
+    "jsdom": "^31.0.1",
     "tailwindcss": "^4.3.0",
     "tsx": "^4.22.3",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.59.2",
-    "vite": "^8.0.12"
+    "vite": "^8.0.12",
+    "vitest": "^3.2.7"
   }
 }

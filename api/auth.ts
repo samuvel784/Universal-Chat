@@ -1,5 +1,6 @@
 import { OAuth2Client } from 'google-auth-library';
 import jwt, { type SignOptions } from 'jsonwebtoken';
+import { logger } from './lib/logger.js';
 
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
 if (!GOOGLE_CLIENT_ID) {
@@ -18,37 +19,27 @@ export interface TokenPayload {
 }
 
 export async function verifyGoogleToken(idToken: string): Promise<{ googleId: string; email: string; name: string; picture: string }> {
-  const audience = process.env.GOOGLE_CLIENT_ID;
-  console.debug('[auth] verifyGoogleToken: audience suffix=...%s', (audience || '').slice(-4));
-  console.debug('[auth] verifyGoogleToken: token length=%d', idToken.length);
-
   let ticket;
   try {
-    ticket = await googleClient.verifyIdToken({
-      idToken,
-      audience,
-    });
-  } catch (verifyErr) {
-    const ve = verifyErr as Error;
-    console.error('[auth] verifyIdToken threw: name=%s message=%s', ve.name, ve.message);
-    if (ve.message.includes('audience')) {
-      console.error('[auth] AUDIENCE MISMATCH: token audience does not match GOOGLE_CLIENT_ID');
-    } else if (ve.message.includes('expired') || ve.message.includes('expir')) {
-      console.error('[auth] TOKEN EXPIRED');
-    } else if (ve.message.includes('signature')) {
-      console.error('[auth] INVALID SIGNATURE');
-    } else if (ve.message.includes('issuer') || ve.message.includes('iss')) {
-      console.error('[auth] INVALID ISSUER');
-    } else if (ve.message.includes('used')) {
-      console.error('[auth] TOKEN ALREADY USED (replay attack?)');
-    }
-    throw ve;
+    ticket = await googleClient.verifyIdToken({ idToken, audience: GOOGLE_CLIENT_ID });
+  } catch (err) {
+    // Log the category only: never the token, its prefix, or the account it claimed to be.
+    const message = (err as Error).message || '';
+    const reason = /audience/i.test(message) ? 'audience_mismatch'
+      : /expir/i.test(message) ? 'expired'
+      : /signature/i.test(message) ? 'invalid_signature'
+      : /issuer|iss/i.test(message) ? 'invalid_issuer'
+      : 'verification_failed';
+    logger.warn('google token verification failed', { reason });
+    throw err;
   }
   const payload = ticket.getPayload();
   if (!payload || !payload.sub || !payload.email) {
     throw new Error('Invalid Google token: missing sub or email');
   }
-  console.debug('[auth] verifyGoogleToken SUCCESS: sub=%s email=%s aud suffix=...%s', payload.sub, payload.email, (payload.aud || '').slice(-4));
+  if (payload.email_verified === false) {
+    throw new Error('Google account e-mail is not verified');
+  }
   return {
     googleId: payload.sub,
     email: payload.email,
@@ -58,9 +49,9 @@ export async function verifyGoogleToken(idToken: string): Promise<{ googleId: st
 }
 
 export function signJwt(payload: TokenPayload): string {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: '7d' as const } satisfies SignOptions);
+  return jwt.sign(payload, JWT_SECRET, { expiresIn: '7d' as const, algorithm: 'HS256' } satisfies SignOptions);
 }
 
 export function verifyJwt(token: string): TokenPayload {
-  return jwt.verify(token, JWT_SECRET) as TokenPayload;
+  return jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] }) as TokenPayload;
 }

@@ -21,11 +21,14 @@ const navLinks = [
 ];
 
 const footerLinks = [
-  { to: '/privacy', label: 'Privacy Policy' },
   { to: '/terms', label: 'Terms of Service' },
+  { to: '/privacy', label: 'Privacy Policy' },
+  { to: '/daily-deletion', label: 'Daily Chat Deletion' },
+  { to: '/guidelines', label: 'Community Guidelines' },
+  { to: '/safety', label: 'User Safety' },
+  { to: '/support', label: 'Support Center' },
   { to: '/contact', label: 'Contact' },
   { to: '/faq', label: 'FAQ' },
-  { to: '/guidelines', label: 'Community Guidelines' },
 ];
 
 const SiteLayout: React.FC<SiteLayoutProps> = ({ children }) => {
@@ -55,7 +58,7 @@ const SiteLayout: React.FC<SiteLayoutProps> = ({ children }) => {
                   key={link.to}
                   to={link.to}
                   className={cn(
-                    "px-3 py-2 text-sm font-medium rounded-xl transition-all",
+                    "px-3 py-2 text-sm font-medium rounded-xl transition-[color,background-color,border-color,box-shadow,transform,opacity]",
                     location.pathname === link.to
                       ? "text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/30"
                       : "text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800"
@@ -69,7 +72,7 @@ const SiteLayout: React.FC<SiteLayoutProps> = ({ children }) => {
             <div className="flex items-center gap-1.5">
               <button
                 onClick={toggleDarkMode}
-                className="p-2 text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-xl transition-all"
+                className="p-2 text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-xl transition-[color,background-color,border-color,box-shadow,transform,opacity]"
                 aria-label="Toggle dark mode"
               >
                 {isDarkMode ? <Sun size={18} /> : <Moon size={18} />}
@@ -77,7 +80,7 @@ const SiteLayout: React.FC<SiteLayoutProps> = ({ children }) => {
               {isAuthenticated ? (
                 <Link
                   to="/profile"
-                  className="hidden sm:inline-flex items-center gap-2 px-3 py-2 bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 text-sm font-bold rounded-xl transition-all hover:bg-indigo-200 dark:hover:bg-indigo-900/60"
+                  className="hidden sm:inline-flex items-center gap-2 px-3 py-2 bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 text-sm font-bold rounded-xl transition-[color,background-color,border-color,box-shadow,transform,opacity] hover:bg-indigo-200 dark:hover:bg-indigo-900/60"
                 >
                   {user?.avatar_url ? (
                     <img src={user.avatar_url} alt="" className="w-5 h-5 rounded-full object-cover" />
@@ -89,7 +92,7 @@ const SiteLayout: React.FC<SiteLayoutProps> = ({ children }) => {
               ) : (
                 <Link
                   to="/auth"
-                  className="inline-flex items-center gap-2 px-3 py-2 sm:px-4 bg-gradient-to-br from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white text-sm font-bold rounded-xl shadow-lg shadow-indigo-500/30 transition-all active:scale-[0.98]"
+                  className="inline-flex items-center gap-2 px-3 py-2 sm:px-4 bg-gradient-to-br from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white text-sm font-bold rounded-xl shadow-lg shadow-indigo-500/30 transition-[color,background-color,border-color,box-shadow,transform,opacity] active:scale-[0.98]"
                 >
                   <LogIn size={16} />
                   <span className="hidden sm:inline">Sign In</span>
@@ -97,13 +100,13 @@ const SiteLayout: React.FC<SiteLayoutProps> = ({ children }) => {
               )}
               <Link
                 to="/chat"
-                className="hidden sm:inline-flex items-center gap-2 px-4 py-2 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-sm font-bold rounded-xl border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700 transition-all"
+                className="hidden sm:inline-flex items-center gap-2 px-4 py-2 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-sm font-bold rounded-xl border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700 transition-[color,background-color,border-color,box-shadow,transform,opacity]"
               >
                 Join Chat
               </Link>
               <button
                 onClick={() => setMobileMenuOpen(true)}
-                className="md:hidden p-2 text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-xl transition-all"
+                className="md:hidden p-2 text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-xl transition-[color,background-color,border-color,box-shadow,transform,opacity]"
                 aria-label="Open menu"
               >
                 <Menu size={22} />
@@ -144,7 +147,7 @@ const SiteLayout: React.FC<SiteLayoutProps> = ({ children }) => {
                     to={link.to}
                     onClick={() => setMobileMenuOpen(false)}
                     className={cn(
-                      "block px-4 py-3 text-sm font-bold rounded-xl transition-all",
+                      "block px-4 py-3 text-sm font-bold rounded-xl transition-[color,background-color,border-color,box-shadow,transform,opacity]",
                       location.pathname === link.to
                         ? "text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/30"
                         : "text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800"
@@ -192,7 +195,7 @@ const SiteLayout: React.FC<SiteLayoutProps> = ({ children }) => {
                 <span className="font-bold text-base text-gray-900 dark:text-white">Universal Chat</span>
               </div>
               <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed">
-                A privacy-focused realtime community chat platform. Sign in with Google and connect with people worldwide.
+                A text-only chat for friends. Sign in with Google. Conversations clear every day at 3:00 AM IST.
               </p>
             </div>
             <div>

@@ -1,268 +1,141 @@
-import { Router, Request, Response } from 'express';
-import pool from '../db.js';
-import { requireAuth } from '../middleware/auth.js';
+import { Router } from 'express';
+import { asyncHandler, badRequest, forbidden, notFound } from '../lib/errors.js';
+import { bodyObject, intParam, isUuid, reqString, reqUuid } from '../lib/validate.js';
+import type { StoredMessage } from '../repositories/types.js';
+import { otherParticipant, parseConversationId } from '../services/messageAccess.js';
+import type { RouteContext } from './context.js';
 
-const router = Router();
-const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
+export const MAX_MESSAGE_LENGTH = 1000;
+const CLOCK_SKEW_MS = 5 * 60 * 1000;
+const PICTOGRAPHIC_RE = /\p{Extended_Pictographic}/u;
+const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
-async function cleanupOldData(): Promise<void> {
-  try {
-    const cutoff = Date.now() - THREE_DAYS_MS;
-
-    const deleteResult = await pool.query(
-      `DELETE FROM messages WHERE created_at < $1`,
-      [cutoff]
-    );
-    if (deleteResult.rowCount && deleteResult.rowCount > 0) {
-      console.log(`Cleanup: deleted ${deleteResult.rowCount} messages older than 3 days`);
-    }
-  } catch (err) {
-    console.error('Cleanup error:', err);
-  }
+/** Exactly one emoji: a single grapheme cluster that contains a pictographic character. */
+function isSingleEmoji(value: string): boolean {
+  if (value.length === 0 || value.length > 16 || !PICTOGRAPHIC_RE.test(value)) return false;
+  return [...segmenter.segment(value)].length === 1;
 }
 
-router.get('/', requireAuth, async (req: Request, res: Response) => {
-  try {
-    const limitInput = parseInt(req.query.limit as string);
-    const limit = Math.min(Math.max(Number.isNaN(limitInput) ? 50 : limitInput, 1), 200);
-    const beforeStr = req.query.before as string;
-    const before = beforeStr ? parseInt(beforeStr) : Date.now();
-    if (Number.isNaN(before)) {
-      res.status(400).json({ error: 'Invalid "before" parameter' });
-      return;
+/** Canonical form of a DM conversation id (sorted, lower-case), matching what the client derives. */
+function canonicalConversation(raw: unknown, userId: string) {
+  const parts = parseConversationId(raw);
+  if (!parts) throw badRequest('Invalid conversation_id', 'INVALID_CONVERSATION');
+  const other = otherParticipant(parts, userId);
+  if (!other) throw forbidden('Access denied', 'ACCESS_DENIED');
+  return { id: [parts.a, parts.b].sort().join('_'), other };
+}
+
+/**
+ * Text-only messaging. Messages live until the scheduled daily reset (Phase 2);
+ * this router performs NO time-based deletion of its own.
+ */
+export function createMessagesRouter(c: RouteContext): Router {
+  const r = Router();
+
+  // Lower bound for reads: the server-recorded time of the last daily reset, once the scheduler has recorded one.
+  let sinceCache: { at: number; value: number } | null = null;
+  async function readFloor(): Promise<number> {
+    if (sinceCache && Date.now() - sinceCache.at < 10_000) return sinceCache.value;
+    const s = await c.cleanup.getStatus();
+    const value = s.integrated && s.lastResetAt ? Date.parse(s.lastResetAt) : 0;
+    sinceCache = { at: Date.now(), value };
+    return value;
+  }
+
+  const hideBlockedReactions = (m: StoredMessage, hidden: Set<string>): StoredMessage => {
+    if (hidden.size === 0) return m;
+    const reactions: Record<string, string[]> = {};
+    for (const [emoji, users] of Object.entries(m.reactions)) {
+      const kept = users.filter((u) => !hidden.has(u));
+      if (kept.length) reactions[emoji] = kept;
     }
-    const conversationId = req.query.conversation_id as string | undefined;
+    return { ...m, reactions };
+  };
 
-    const cutoff = Date.now() - THREE_DAYS_MS;
+  r.get('/', asyncHandler(async (req, res) => {
+    const userId = req.user!.userId;
+    const limit = intParam(req.query.limit, 'limit', { def: 50, min: 1, max: 200 });
+    const before = intParam(req.query.before, 'before', { def: Date.now() + 1, min: 0, max: Number.MAX_SAFE_INTEGER });
+    const since = await readFloor();
+    const blocks = await c.relationships.blockedIds(userId);
+    const hidden = new Set([...blocks.blockedByMe, ...blocks.blockedMe]);
 
-    if (conversationId) {
-      const parts = conversationId.split('_');
-      if (parts.length !== 2) {
-        res.status(400).json({ error: 'Invalid conversation_id' });
-        return;
-      }
-      const [convUserA, convUserB] = parts;
-      if (req.user!.userId !== convUserA && req.user!.userId !== convUserB) {
-        res.status(403).json({ error: 'Access denied' });
-        return;
-      }
-      const friendCheck = await pool.query(
-        `SELECT 1 FROM friends WHERE user_id = $1 AND friend_id = $2`,
-        [req.user!.userId, convUserA === req.user!.userId ? convUserB : convUserA]
-      );
-      if (friendCheck.rows.length === 0) {
-        res.status(403).json({ error: 'Access denied - not friends' });
-        return;
-      }
-      const result = await pool.query(
-        `SELECT m.*, u.display_name as sender_name, u.avatar_url as sender_avatar_url,
-           COALESCE(u.avatar_color, '#6366F1') as sender_avatar_color,
-          COALESCE(
-            (SELECT jsonb_object_agg(mr.emoji, mr.users)
-             FROM (
-               SELECT mr.emoji, jsonb_agg(mr.user_id) as users
-               FROM message_reactions mr
-               WHERE mr.message_id = m.id
-               GROUP BY mr.emoji
-             ) mr),
-            '{}'::jsonb
-          ) as reactions
-         FROM messages m
-         JOIN users u ON u.id = m.sender_id
-         WHERE m.created_at < $1 AND m.created_at > $2
-           AND m.conversation_id = $3
-         ORDER BY m.created_at DESC
-         LIMIT $4`,
-        [before, cutoff, conversationId, limit]
-      );
-      res.json({ messages: result.rows.reverse() });
+    let rows: StoredMessage[];
+    if (req.query.conversation_id !== undefined && req.query.conversation_id !== '') {
+      const conv = canonicalConversation(req.query.conversation_id, userId);
+      if (!(await c.messageStore.areFriends(userId, conv.other))) throw forbidden('Access denied', 'ACCESS_DENIED');
+      if (hidden.has(conv.other)) throw forbidden('Access denied', 'ACCESS_DENIED');
+      rows = await c.messageStore.listConversation(conv.id, before, since, limit);
     } else {
-      const result = await pool.query(
-        `SELECT m.*, u.display_name as sender_name, u.avatar_url as sender_avatar_url,
-           COALESCE(u.avatar_color, '#6366F1') as sender_avatar_color,
-          COALESCE(
-            (SELECT jsonb_object_agg(mr.emoji, mr.users)
-             FROM (
-               SELECT mr.emoji, jsonb_agg(mr.user_id) as users
-               FROM message_reactions mr
-               WHERE mr.message_id = m.id
-               GROUP BY mr.emoji
-             ) mr),
-            '{}'::jsonb
-          ) as reactions
-         FROM messages m
-         JOIN users u ON u.id = m.sender_id
-         WHERE m.created_at < $1 AND m.created_at > $2
-           AND m.conversation_id IS NULL
-           AND (m.sender_id = $3 OR EXISTS (SELECT 1 FROM friends f WHERE f.user_id = $3 AND f.friend_id = m.sender_id))
-         ORDER BY m.created_at DESC
-         LIMIT $4`,
-        [before, cutoff, req.user!.userId, limit]
-      );
-      res.json({ messages: result.rows.reverse() });
+      rows = await c.messageStore.listGeneral(userId, before, since, limit, blocks.blockedByMe);
+    }
+    res.json({ messages: rows.map((m) => hideBlockedReactions(m, hidden)) });
+  }));
+
+  r.post('/send', c.limiters.send, asyncHandler(async (req, res) => {
+    const userId = req.user!.userId;
+    const body = bodyObject(req.body);
+    const id = reqUuid(body.id, 'id');
+    const text = reqString(body.text, 'text', { max: MAX_MESSAGE_LENGTH, multiline: true });
+    const replyTo = body.reply_to_id == null || body.reply_to_id === '' ? null : reqUuid(body.reply_to_id, 'reply_to_id');
+    let conversationId: string | null = null;
+
+    if (body.conversation_id != null && body.conversation_id !== '') {
+      const conv = canonicalConversation(body.conversation_id, userId);
+      if (!(await c.messageStore.areFriends(userId, conv.other))) throw forbidden('Access denied - not friends', 'NOT_FRIENDS');
+      await c.relationships.assertCanMessage(userId, conv.other);
+      conversationId = conv.id;
     }
 
-    void cleanupOldData().catch(() => {});
-  } catch (err) {
-    const pgErr = err as { code?: string; message?: string };
-    console.error('Get messages error:', pgErr.code ? `[${pgErr.code}]` : '', pgErr.message || pgErr);
-    res.status(500).json({ error: 'Failed to fetch messages' });
-  }
-});
-
-router.put('/:id', requireAuth, async (req: Request, res: Response) => {
-  try {
-    const { id } = req.params;
-    const { text } = req.body;
-    if (!text || typeof text !== 'string') {
-      res.status(400).json({ error: 'Missing text' });
-      return;
-    }
-    if (text.length > 5000) {
-      res.status(400).json({ error: 'Text too long (max 5000 characters)' });
-      return;
-    }
-    const result = await pool.query(
-      `UPDATE messages SET text = $1, edited_at = $2 WHERE id = $3 AND sender_id = $4 RETURNING id, text, edited_at`,
-      [text, Date.now(), id, req.user!.userId]
-    );
-    if (result.rows.length === 0) {
-      res.status(404).json({ error: 'Message not found or not authorized' });
-      return;
-    }
-    res.json({ message: result.rows[0] });
-  } catch (err) {
-    console.error('Edit message error:', err);
-    res.status(500).json({ error: 'Failed to edit message' });
-  }
-});
-
-router.delete('/:id', requireAuth, async (req: Request, res: Response) => {
-  try {
-    const { id } = req.params;
-    const result = await pool.query(
-      `DELETE FROM messages WHERE id = $1 AND sender_id = $2 RETURNING id`,
-      [id, req.user!.userId]
-    );
-    if (result.rows.length === 0) {
-      res.status(404).json({ error: 'Message not found or not authorized' });
-      return;
-    }
-    res.json({ success: true });
-  } catch (err) {
-    console.error('Delete message error:', err);
-    res.status(500).json({ error: 'Failed to delete message' });
-  }
-});
-
-router.post('/send', requireAuth, async (req: Request, res: Response) => {
-  try {
-    const { id, text, reply_to_id, conversation_id, created_at } = req.body;
-
-    if (!id || !text) {
-      res.status(400).json({ error: 'Missing required fields' });
-      return;
-    }
-    if (typeof text !== 'string' || text.length > 5000) {
-      res.status(400).json({ error: 'Text too long (max 5000 characters)' });
-      return;
-    }
-
-    if (conversation_id) {
-      const parts = conversation_id.split('_');
-      if (parts.length !== 2) {
-        res.status(400).json({ error: 'Invalid conversation_id' });
-        return;
-      }
-      const [convUserA, convUserB] = parts;
-      if (req.user!.userId !== convUserA && req.user!.userId !== convUserB) {
-        res.status(403).json({ error: 'Access denied' });
-        return;
-      }
-      const friendCheck = await pool.query(
-        `SELECT 1 FROM friends WHERE user_id = $1 AND friend_id = $2`,
-        [req.user!.userId, convUserA === req.user!.userId ? convUserB : convUserA]
-      );
-      if (friendCheck.rows.length === 0) {
-        res.status(403).json({ error: 'Access denied - not friends' });
-        return;
+    if (replyTo) {
+      const target = await c.messageStore.getForAccess(replyTo);
+      if (!target || target.conversation_id !== conversationId || !(await c.access.canAccess(userId, target))) {
+        throw badRequest('You can’t reply to that message', 'INVALID_REPLY');
       }
     }
 
-    const result = await pool.query(
-      `INSERT INTO messages (id, sender_id, text, reply_to_id, conversation_id, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       ON CONFLICT (id) DO NOTHING
-       RETURNING *`,
-      [id, req.user!.userId, text, reply_to_id || null, conversation_id || null, created_at || Date.now()]
-    );
+    // Server time is authoritative; a client timestamp is only honoured when it is plausible.
+    const now = Date.now();
+    const claimed = typeof body.created_at === 'number' ? body.created_at : NaN;
+    const createdAt = Number.isFinite(claimed) && Math.abs(claimed - now) <= CLOCK_SKEW_MS ? Math.floor(claimed) : now;
 
-    if (!result.rows[0]) {
-      res.json({ message: null, duplicate: true });
-      return;
+    const message = await c.messageStore.insert({ id, senderId: userId, text, replyToId: replyTo, conversationId, createdAt });
+    if (!message) { res.json({ message: null, duplicate: true }); return; }
+    res.json({ message, duplicate: false });
+  }));
+
+  r.post('/reactions', c.limiters.react, asyncHandler(async (req, res) => {
+    const userId = req.user!.userId;
+    const body = bodyObject(req.body);
+    const messageId = reqUuid(body.message_id, 'message_id');
+    const emoji = typeof body.emoji === 'string' ? body.emoji : '';
+    if (!isSingleEmoji(emoji)) throw badRequest('emoji must be a single emoji', 'VALIDATION_ERROR', { field: 'emoji' });
+    if (typeof body.add !== 'boolean') throw badRequest('add must be true or false', 'VALIDATION_ERROR', { field: 'add' });
+
+    const msg = await c.messageStore.getForAccess(messageId);
+    // Identical 404 for "missing" and "not yours to see" (IDOR protection).
+    if (!msg || !(await c.access.canAccess(userId, msg)) || (msg.sender_id !== userId && (await c.relationships.hasBlockEitherWay(userId, msg.sender_id)))) {
+      throw notFound('Message not found');
     }
-
-    res.json({ message: result.rows[0], duplicate: false });
-
-    void cleanupOldData().catch(() => {});
-  } catch (err) {
-    console.error('Send message error:', err);
-    res.status(500).json({ error: 'Failed to send message' });
-  }
-});
-
-router.post('/reactions', requireAuth, async (req: Request, res: Response) => {
-  try {
-    const { message_id, emoji, add } = req.body;
-
-    if (!message_id || !emoji) {
-      res.status(400).json({ error: 'Missing required fields' });
-      return;
-    }
-
-    if (add) {
-      await pool.query(
-        `INSERT INTO message_reactions (message_id, user_id, emoji)
-         VALUES ($1, $2, $3)
-         ON CONFLICT (message_id, user_id, emoji) DO NOTHING`,
-        [message_id, req.user!.userId, emoji]
-      );
-    } else {
-      await pool.query(
-        `DELETE FROM message_reactions
-         WHERE message_id = $1 AND user_id = $2 AND emoji = $3`,
-        [message_id, req.user!.userId, emoji]
-      );
-    }
-
+    await c.messageStore.setReaction(messageId, userId, emoji, body.add);
     res.json({ success: true });
-  } catch (err) {
-    console.error('Reaction error:', err);
-    res.status(500).json({ error: 'Failed to update reaction' });
-  }
-});
+  }));
 
-router.post('/reports', requireAuth, async (req: Request, res: Response) => {
-  try {
-    const { message_id, reason } = req.body;
+  r.put('/:id', asyncHandler(async (req, res) => {
+    if (!isUuid(req.params.id)) throw notFound('Message not found or not authorized');
+    const text = reqString(bodyObject(req.body).text, 'text', { max: MAX_MESSAGE_LENGTH, multiline: true });
+    const updated = await c.messageStore.updateText(req.params.id.toLowerCase(), req.user!.userId, text, Date.now());
+    if (!updated) throw notFound('Message not found or not authorized');
+    res.json({ message: updated });
+  }));
 
-    if (!message_id) {
-      res.status(400).json({ error: 'Missing message_id' });
-      return;
-    }
-
-    await pool.query(
-      `INSERT INTO message_reports (reporter_id, message_id, reason)
-       VALUES ($1, $2, $3)
-       ON CONFLICT (reporter_id, message_id) DO NOTHING`,
-      [req.user!.userId, message_id, reason || '']
-    );
-
+  r.delete('/:id', asyncHandler(async (req, res) => {
+    if (!isUuid(req.params.id)) throw notFound('Message not found or not authorized');
+    const ok = await c.messageStore.delete(req.params.id.toLowerCase(), req.user!.userId);
+    if (!ok) throw notFound('Message not found or not authorized');
     res.json({ success: true });
-  } catch (err) {
-    console.error('Report error:', err);
-    res.status(500).json({ error: 'Failed to submit report' });
-  }
-});
+  }));
 
-export default router;
+  return r;
+}
+

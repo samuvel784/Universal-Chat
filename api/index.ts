@@ -1,86 +1,18 @@
 import 'dotenv/config';
-import express from 'express';
-import cors from 'cors';
-import helmet from 'helmet';
-import cookieParser from 'cookie-parser';
-import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
-import { migrate, validateSchema } from './db.js';
-import authRoutes from './routes/auth.js';
-import usersRoutes from './routes/users.js';
-import friendsRoutes from './routes/friends.js';
-import notificationsRoutes from './routes/notifications.js';
-import messagesRoutes from './routes/messages.js';
+import pool, { migrate, validateSchema } from './db.js';
+import { createApp } from './app.js';
+import { createPgRepositories } from './container.js';
+import { logger } from './lib/logger.js';
 
-const app = express();
+/**
+ * Vercel entry point. The legacy schema bootstrap that used to run on every cold start is now opt-in
+ * (DB_AUTO_MIGRATE=true): schema changes belong to the controlled Phase 2 process, and the previous
+ * unauthenticated `POST /api/migrate` endpoint has been removed.
+ */
+const startup = process.env.DB_AUTO_MIGRATE === 'true'
+  ? migrate().then(() => logger.info('legacy schema bootstrap finished'))
+  : undefined;
 
-const allowedOrigins = (process.env.CORS_ORIGIN || 'https://universal-chat-area.vercel.app').split(',').map(s => s.trim());
-
-app.use(helmet({
-  contentSecurityPolicy: false,
-  crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
-}));
-app.use(cors({
-  origin: allowedOrigins,
-  credentials: true,
-}));
-app.use(express.json({ limit: '16kb' }));
-app.use(cookieParser());
-app.set('trust proxy', true);
-
-const dbInitPromise = migrate()
-  .then(() => {
-    console.log('Database schema migration completed successfully');
-  })
-  .catch((err) => {
-    console.error('Database schema migration failed at startup:', err);
-    throw err;
-  });
-
-app.use(async (_req, res, next) => {
-  try {
-    await dbInitPromise;
-    next();
-  } catch (err) {
-    console.error('Request blocked because DB initialization failed:', err);
-    res.status(500).json({ error: 'Server initialization failed' });
-  }
-});
-
-// Per-user rate limiting: 200 requests per minute per user or IP fallback
-const userRateLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  max: 200,
-  keyGenerator: (req) => (req as any).user?.userId || ipKeyGenerator(req.ip || 'unknown'),
-  standardHeaders: true,
-  legacyHeaders: false,
-});
-app.use(userRateLimiter);
-
-app.use('/api/auth', authRoutes);
-app.use('/api/users', usersRoutes);
-app.use('/api/friends', friendsRoutes);
-app.use('/api/notifications', notificationsRoutes);
-app.use('/api/messages', messagesRoutes);
-
-app.get('/api/health', async (_req, res) => {
-  const schema = await validateSchema().catch(() => null);
-  res.json({ status: 'ok', timestamp: new Date().toISOString(), schema });
-});
-
-app.post('/api/migrate', async (_req, res) => {
-  try {
-    await migrate();
-    const schema = await validateSchema();
-    res.json({ success: true, schema });
-  } catch (err) {
-    console.error('Manual migration failed:', err);
-    res.status(500).json({ error: 'Migration failed' });
-  }
-});
-
-app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  console.error('Unhandled error:', err);
-  res.status(500).json({ error: 'Internal server error' });
-});
+const app = createApp({ pool, ...createPgRepositories(pool), schemaCheck: validateSchema, startup });
 
 export default app;

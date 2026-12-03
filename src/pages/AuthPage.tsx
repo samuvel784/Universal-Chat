@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { MessageSquare, Shield, Zap, Wifi, Check } from 'lucide-react';
@@ -20,14 +20,14 @@ declare global {
 }
 
 const benefits = [
-  { icon: MessageSquare, text: 'Send messages & share media' },
-  { icon: Shield, text: 'Persistent profile across devices' },
-  { icon: Zap, text: 'Friend notifications & mentions' },
-  { icon: Wifi, text: 'Synced conversations anywhere' },
+  { icon: MessageSquare, text: 'Text chat with friends and #general' },
+  { icon: Shield, text: 'Block, mute and report tools' },
+  { icon: Zap, text: 'Friend notifications' },
+  { icon: Wifi, text: 'Chats clear daily at 3:00 AM IST' },
 ];
 
 export default function AuthPage() {
-  const { login, isAuthenticated, isLoading, user } = useAuth();
+  const { login, isAuthenticated, isLoading, user, suspension } = useAuth();
   const navigate = useNavigate();
   const [error, setError] = useState('');
   const [loggingIn, setLoggingIn] = useState(false);
@@ -71,7 +71,6 @@ export default function AuthPage() {
             setError('Google sign-in failed');
             return;
           }
-          console.debug('[auth] GSI credential: length=%d prefix=%s...', resp.credential.length, resp.credential.slice(0, 20));
           setLoggingIn(true);
           setError('');
           try {
@@ -119,7 +118,7 @@ export default function AuthPage() {
 
   const handleSpinClose = () => {
     if (user) {
-      try { localStorage.setItem(`has_seen_id_${user.id}`, 'true'); } catch {}
+      try { localStorage.setItem(`has_seen_id_${user.id}`, 'true'); } catch { /* storage unavailable */ }
     }
     setShowSpin(false);
     navigate('/', { replace: true });
@@ -199,6 +198,15 @@ export default function AuthPage() {
             <h2 className="text-xl font-bold text-white mb-1">Welcome Back</h2>
             <p className="text-sm text-gray-400 mb-8">Sign in with your Google account</p>
 
+            {suspension && (
+              <div role="alert" className="mb-4 rounded-xl border border-amber-400/40 bg-amber-500/10 p-3 text-sm text-amber-100">
+                <p className="font-semibold">This account is suspended.</p>
+                <p className="mt-1 text-amber-100/80">
+                  {suspension.until ? `Access is restricted until ${new Date(suspension.until).toLocaleString()}.` : 'Access is restricted until the account is reviewed.'}{' '}
+                  If you think this is a mistake, contact us through the <Link to="/contact" className="underline">contact page</Link>.
+                </p>
+              </div>
+            )}
             {error && (
               <motion.p
                 initial={{ opacity: 0, y: -5 }}
@@ -214,7 +222,7 @@ export default function AuthPage() {
                 <div className="w-2 h-2 bg-indigo-500 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
                 <div className="w-2 h-2 bg-indigo-500 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
                 <div className="w-2 h-2 bg-indigo-500 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
-                <span className="text-sm text-gray-400 ml-2">Signing in...</span>
+                <span className="text-sm text-gray-400 ml-2">Signing in…</span>
               </div>
             ) : (
               <div className="flex flex-col items-center gap-4">

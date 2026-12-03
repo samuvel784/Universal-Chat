@@ -95,7 +95,7 @@ export default function SearchOverlay({ isOpen, onClose, messages, onSelectMessa
               />
               <div className="flex items-center gap-2">
                 <kbd className="hidden sm:inline-flex text-[11px] font-bold px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-400 dark:text-gray-500 border border-gray-200 dark:border-gray-600">esc</kbd>
-                <button onClick={onClose} className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-all">
+                <button onClick={onClose} className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-[color,background-color,border-color,box-shadow,transform,opacity]">
                   <X size={18} />
                 </button>
               </div>

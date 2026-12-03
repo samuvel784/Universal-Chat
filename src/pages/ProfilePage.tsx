@@ -6,6 +6,9 @@ import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import { useChatStore } from '../store/useChatStore';
 import { cn } from '../lib/utils';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
+import { clearChatCache } from '../lib/chatCache';
+import { useSafetyStore } from '../store/useSafetyStore';
 
 export default function ProfilePage() {
   const { user, isLoading, refresh, logout } = useAuth();
@@ -14,11 +17,19 @@ export default function ProfilePage() {
   const [bio, setBio] = useState('');
   const [customStatus, setCustomStatus] = useState('');
   const [avatarUrl, setAvatarUrl] = useState('');
-  const [editStatus, setEditStatus] = useState<{ canEdit: boolean; nextEditAt: string } | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [editStatus, setEditStatus] = useState<{ canEdit: boolean; nextEditAt: string | null } | null>(null);
   const [saving, setSaving] = useState(false);
   const [idCopied, setIdCopied] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    // Keep the read-only cooldown label fresh without reading the clock during render.
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (!isLoading && !user) navigate('/auth');
@@ -53,12 +64,13 @@ export default function ProfilePage() {
       await refresh();
       const status = await api.users.editStatus();
       setEditStatus(status);
-    } catch (err: any) {
+    } catch (e) {
+      const err = e as { status?: number; nextEditAt?: string | null; error?: string };
       if (err?.status === 429) {
         const nextEditAt = err?.nextEditAt;
         const d = nextEditAt ? new Date(nextEditAt) : null;
         setError(d && !Number.isNaN(d.getTime()) ? `Cooldown active. Next edit allowed on ${d.toLocaleDateString()}` : 'Cooldown active. Please try again later.');
-        setEditStatus({ canEdit: false, nextEditAt: nextEditAt || null });
+        setEditStatus({ canEdit: false, nextEditAt: nextEditAt ?? null });
       } else {
         setError(err?.error || 'Failed to save profile');
       }
@@ -79,12 +91,12 @@ export default function ProfilePage() {
   const handleLogout = async () => {
     await logout();
     useChatStore.getState().setIdentity(null);
-    try { localStorage.removeItem('universal_chat_identity'); } catch {}
+    try { localStorage.removeItem('universal_chat_identity'); } catch { /* storage unavailable */ }
     navigate('/');
   };
 
   const formatCooldown = (nextEditAt: string) => {
-    const diff = new Date(nextEditAt).getTime() - Date.now();
+    const diff = new Date(nextEditAt).getTime() - now;
     if (diff <= 0) return null;
     const days = Math.ceil(diff / (1000 * 60 * 60 * 24));
     const months = Math.floor(days / 30);
@@ -95,7 +107,7 @@ export default function ProfilePage() {
 
   if (isLoading || !user) return null;
 
-  const cooldownStr = editStatus && !editStatus.canEdit ? formatCooldown(editStatus.nextEditAt) : null;
+  const cooldownStr = editStatus && !editStatus.canEdit && editStatus.nextEditAt ? formatCooldown(editStatus.nextEditAt) : null;
 
   return (
     <div className="min-h-screen bg-[#050816] p-4">
@@ -144,7 +156,7 @@ export default function ProfilePage() {
                   <button
                     onClick={handleRandomAvatar}
                     type="button"
-                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-indigo-400 bg-indigo-500/10 rounded-xl hover:bg-indigo-500/20 transition-all"
+                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-indigo-400 bg-indigo-500/10 rounded-xl hover:bg-indigo-500/20 transition-[color,background-color,border-color,box-shadow,transform,opacity]"
                   >
                     <Shuffle size={12} />
                     Random
@@ -152,7 +164,7 @@ export default function ProfilePage() {
                   <button
                     onClick={handleRemoveAvatar}
                     type="button"
-                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-red-400 bg-red-500/10 rounded-xl hover:bg-red-500/20 transition-all"
+                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-red-400 bg-red-500/10 rounded-xl hover:bg-red-500/20 transition-[color,background-color,border-color,box-shadow,transform,opacity]"
                   >
                     <Trash2 size={12} />
                     Remove
@@ -162,38 +174,41 @@ export default function ProfilePage() {
             </div>
 
             <div>
-              <label className="text-xs font-bold text-gray-400 uppercase tracking-wider block mb-2">Display Name</label>
+              <label htmlFor="pf-name" className="text-xs font-bold text-gray-400 uppercase tracking-wider block mb-2">Display Name</label>
               <input
+                id="pf-name" name="display_name" autoComplete="off"
                 type="text"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 maxLength={50}
                 placeholder="Your name"
-                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder-gray-500 outline-none focus:ring-2 focus:ring-indigo-500/40 transition-all"
+                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder-gray-500 outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 focus:ring-2 focus:ring-indigo-500/40 transition-[color,background-color,border-color,box-shadow,transform,opacity]"
               />
             </div>
 
             <div>
-              <label className="text-xs font-bold text-gray-400 uppercase tracking-wider block mb-2">Bio</label>
+              <label htmlFor="pf-bio" className="text-xs font-bold text-gray-400 uppercase tracking-wider block mb-2">Bio</label>
               <textarea
+                id="pf-bio" name="bio" autoComplete="off"
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
                 maxLength={200}
                 rows={3}
-                placeholder="Tell us about yourself..."
-                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder-gray-500 outline-none focus:ring-2 focus:ring-indigo-500/40 transition-all resize-none"
+                placeholder="Tell us about yourself…"
+                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder-gray-500 outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 focus:ring-2 focus:ring-indigo-500/40 transition-[color,background-color,border-color,box-shadow,transform,opacity] resize-none"
               />
             </div>
 
             <div>
-              <label className="text-xs font-bold text-gray-400 uppercase tracking-wider block mb-2">Status</label>
+              <label htmlFor="pf-status" className="text-xs font-bold text-gray-400 uppercase tracking-wider block mb-2">Status</label>
               <input
+                id="pf-status" name="custom_status" autoComplete="off"
                 type="text"
                 value={customStatus}
                 onChange={(e) => setCustomStatus(e.target.value)}
                 maxLength={80}
-                placeholder="e.g. Away, Busy, Coding..."
-                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder-gray-500 outline-none focus:ring-2 focus:ring-indigo-500/40 transition-all"
+                placeholder="e.g. Away, Busy, Coding…"
+                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder-gray-500 outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 focus:ring-2 focus:ring-indigo-500/40 transition-[color,background-color,border-color,box-shadow,transform,opacity]"
               />
             </div>
           </div>
@@ -210,7 +225,7 @@ export default function ProfilePage() {
             onClick={handleSave}
             disabled={saving || !!cooldownStr}
             className={cn(
-              "mt-6 w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold transition-all",
+              "mt-6 w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold transition-[color,background-color,border-color,box-shadow,transform,opacity]",
               saving || cooldownStr
                 ? "bg-gray-800 text-gray-500 cursor-not-allowed"
                 : "bg-gradient-to-br from-indigo-600 to-purple-600 text-white hover:from-indigo-700 hover:to-purple-700 shadow-lg shadow-indigo-500/20"
@@ -221,7 +236,7 @@ export default function ProfilePage() {
             ) : (
               <Save size={16} />
             )}
-            {saving ? 'Saving...' : 'Save Profile'}
+            {saving ? 'Saving…' : 'Save Profile'}
           </button>
 
           <p className="mt-4 text-xs text-red-400 text-center">Note: You can edit your profile once every 3 months</p>
@@ -236,25 +251,15 @@ export default function ProfilePage() {
           <div className="mt-6 pt-6 border-t border-white/5 space-y-2">
             <button
               onClick={handleLogout}
-              className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold text-red-400 bg-red-500/10 hover:bg-red-500/20 transition-all"
+              className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold text-red-400 bg-red-500/10 hover:bg-red-500/20 transition-[color,background-color,border-color,box-shadow,transform,opacity]"
             >
               <LogOut size={16} />
               Sign Out
             </button>
             <button
-              onClick={async () => {
-                if (!confirm('Are you sure you want to permanently delete your account? This cannot be undone.')) return;
-                if (!confirm('All your messages and data will be lost. Continue?')) return;
-                try {
-                  await api.auth.deleteAccount();
-                  useChatStore.getState().setIdentity(null);
-                  try { localStorage.removeItem('chat_token'); } catch {}
-                  navigate('/');
-                } catch {
-                  alert('Failed to delete account');
-                }
-              }}
-              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-bold text-red-400/60 bg-red-500/5 hover:bg-red-500/15 hover:text-red-400 transition-all"
+              type="button"
+              onClick={() => setDeleteOpen(true)}
+              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-bold text-red-400/60 bg-red-500/5 hover:bg-red-500/15 hover:text-red-400 transition-[color,background-color,border-color,box-shadow,transform,opacity]"
             >
               Delete Account
             </button>
@@ -262,6 +267,26 @@ export default function ProfilePage() {
 
         </motion.div>
       </div>
+      <ConfirmDialog
+        open={deleteOpen}
+        title="Delete your account?"
+        confirmLabel="Delete my account"
+        description={(
+          <>
+            <p>This permanently deletes your account, profile, friendships and messages from our active systems. It can’t be undone.</p>
+            <p>Copies may remain for a short time in provider backups, and some safety records may be kept as described in the Privacy Policy.</p>
+          </>
+        )}
+        onCancel={() => setDeleteOpen(false)}
+        onConfirm={async () => {
+          await api.auth.deleteAccount();
+          useChatStore.getState().setIdentity(null);
+          useSafetyStore.getState().reset();
+          try { localStorage.removeItem('chat_token'); } catch { /* ignore */ }
+          try { await clearChatCache(); } catch { /* ignore */ }
+          navigate('/');
+        }}
+      />
     </div>
   );
 }

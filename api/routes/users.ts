@@ -1,176 +1,100 @@
-import { Router, Request, Response } from 'express';
-import pool from '../db.js';
-import { requireAuth } from '../middleware/auth.js';
-
-const router = Router();
+import { Router } from 'express';
+import { ApiError, asyncHandler, badRequest, notFound } from '../lib/errors.js';
+import { bodyObject, isUuid, optString, reqString } from '../lib/validate.js';
+import { escapeLike } from '../repositories/pg/helpers.js';
+import type { RouteContext } from './context.js';
 
 const THREE_MONTHS_MS = 90 * 24 * 60 * 60 * 1000;
+const PUBLIC_COLUMNS = 'id, display_name, avatar_url, bio, custom_status, status';
 
-router.get('/search', requireAuth, async (req: Request, res: Response) => {
+function validAvatarUrl(value: unknown): string | null {
+  const url = optString(value, 'avatar_url', { max: 500 });
+  if (url === null) return null;
   try {
-    const q = String(req.query.q || '');
-    if (!q || q.length < 2) {
-      res.status(400).json({ error: 'Query must be at least 2 characters' });
-      return;
-    }
-
-    const uniqueIdMatch = q.match(/^#?(\d{1,10})$/);
-    if (uniqueIdMatch) {
-      const num = parseInt(uniqueIdMatch[1], 10);
-      const result = await pool.query(
-        `SELECT id, display_name, avatar_url, bio, custom_status, status
-         FROM users
-         WHERE unique_id = $1 AND id != $2
-         LIMIT 20`,
-        [num, req.user!.userId]
-      );
-      res.json({ users: result.rows });
-      return;
-    }
-
-    const result = await pool.query(
-    `SELECT id, display_name, avatar_url, bio, custom_status, status
-        FROM users
-        WHERE display_name ILIKE $1 AND id != $2
-       ORDER BY display_name ASC
-       LIMIT 20`,
-      [`%${q}%`, req.user!.userId]
-    );
-    res.json({ users: result.rows });
-  } catch (err) {
-    console.error('User search error:', err);
-    res.status(500).json({ error: 'Server error' });
+    if (new URL(url).protocol !== 'https:') throw new Error('not https');
+  } catch {
+    throw badRequest('avatar_url must be an https URL', 'VALIDATION_ERROR', { field: 'avatar_url' });
   }
-});
+  return url;
+}
 
-router.get('/:id', requireAuth, async (req: Request, res: Response) => {
-  try {
-    const result = await pool.query(
-      `SELECT id, display_name, avatar_url, bio, custom_status, status, unique_id, created_at
-       FROM users WHERE id = $1`,
-      [req.params.id]
-    );
-    if (result.rows.length === 0) {
-      res.status(404).json({ error: 'User not found' });
-      return;
+export function createUsersRouter(c: RouteContext): Router {
+  const r = Router();
+
+  r.get('/search', asyncHandler(async (req, res) => {
+    const me = req.user!.userId;
+    const q = reqString(req.query.q, 'q', { min: 2, max: 60 });
+    const idMatch = q.match(/^#?(\d{1,9})$/);
+    const { rows } = idMatch
+      ? await c.pool.query(`SELECT ${PUBLIC_COLUMNS} FROM users WHERE unique_id = $1 AND id != $2 LIMIT 20`, [Number(idMatch[1]), me])
+      : await c.pool.query(`SELECT ${PUBLIC_COLUMNS} FROM users WHERE display_name ILIKE $1 ESCAPE '\\' AND id != $2 ORDER BY display_name ASC LIMIT 20`, [`%${escapeLike(q)}%`, me]);
+    const hidden = new Set(await c.relationships.withBlockEitherWay(me, rows.map((u) => u.id)));
+    res.json({ users: rows.filter((u) => !hidden.has(u.id)) });
+  }));
+
+  r.get('/me/edit-status', asyncHandler(async (req, res) => {
+    const { rows } = await c.pool.query('SELECT last_profile_edit FROM users WHERE id = $1', [req.user!.userId]);
+    if (rows.length === 0) throw notFound('User not found');
+    const lastEdit = rows[0].last_profile_edit;
+    if (!lastEdit) { res.json({ canEdit: true, nextEditAt: null, lastEdit: null }); return; }
+    const lastEditMs = new Date(lastEdit).getTime();
+    res.json({ canEdit: Date.now() - lastEditMs >= THREE_MONTHS_MS, nextEditAt: new Date(lastEditMs + THREE_MONTHS_MS).toISOString(), lastEdit });
+  }));
+
+  r.put('/me/profile', asyncHandler(async (req, res) => {
+    const body = bodyObject(req.body);
+    const displayName = optString(body.display_name, 'display_name', { max: 50 });
+    const bio = body.bio === undefined || body.bio === null ? null : (optString(body.bio, 'bio', { max: 200, multiline: true }) ?? '');
+    const customStatus = body.custom_status === undefined || body.custom_status === null ? null : (optString(body.custom_status, 'custom_status', { max: 80 }) ?? '');
+    const avatarUrl = validAvatarUrl(body.avatar_url);
+
+    const found = await c.pool.query('SELECT last_profile_edit FROM users WHERE id = $1', [req.user!.userId]);
+    if (found.rows.length === 0) throw notFound('User not found');
+    const lastEdit = found.rows[0].last_profile_edit;
+    if (lastEdit) {
+      const lastEditMs = new Date(lastEdit).getTime();
+      if (Date.now() - lastEditMs < THREE_MONTHS_MS) {
+        throw new ApiError(429, 'PROFILE_COOLDOWN', 'Profile edit cooldown active', { nextEditAt: new Date(lastEditMs + THREE_MONTHS_MS).toISOString() });
+      }
     }
-    const profile = result.rows[0];
-
-    const friendResult = await pool.query(
-      `SELECT id, status, from_user_id FROM friend_requests
-       WHERE (from_user_id = $1 AND to_user_id = $2)
-          OR (from_user_id = $2 AND to_user_id = $1)`,
-      [req.user!.userId, req.params.id]
+    const result = await c.pool.query(
+      `UPDATE users SET display_name = COALESCE($1, display_name), bio = COALESCE($2, bio), custom_status = COALESCE($3, custom_status),
+              avatar_url = COALESCE($4, avatar_url), last_profile_edit = NOW()
+        WHERE id = $5 RETURNING id, display_name, avatar_url, custom_status, bio, last_profile_edit, created_at`,
+      [displayName, bio, customStatus, avatarUrl, req.user!.userId],
     );
+    res.json({ user: result.rows[0] });
+  }));
 
-    const areFriends = await pool.query(
-      `SELECT 1 FROM friends WHERE user_id = $1 AND friend_id = $2`,
-      [req.user!.userId, req.params.id]
-    );
+  r.get('/:id', asyncHandler(async (req, res) => {
+    if (!isUuid(req.params.id)) throw notFound('User not found');
+    const me = req.user!.userId;
+    const other = req.params.id.toLowerCase();
+    const found = await c.pool.query(`SELECT ${PUBLIC_COLUMNS}, unique_id, created_at FROM users WHERE id = $1`, [other]);
+    if (found.rows.length === 0) throw notFound('User not found');
+    const profile = found.rows[0];
+
+    const blocks = await c.relationships.blockedIds(me);
+    const blockedByMe = blocks.blockedByMe.includes(other);
+    const blockedMe = blocks.blockedMe.includes(other);
+    const mutedByMe = await c.relationships.isMuted(me, other);
 
     let friendStatus: 'none' | 'pending_sent' | 'pending_received' | 'friends' = 'none';
     let requestId: string | null = null;
-    if (areFriends.rows.length > 0) {
-      friendStatus = 'friends';
-    } else if (friendResult.rows.length > 0) {
-      const reqData = friendResult.rows[0];
-      friendStatus = reqData.from_user_id === req.user!.userId ? 'pending_sent' : 'pending_received';
-      requestId = reqData.id;
-    }
-
-    res.json({ ...profile, friendStatus, requestId });
-  } catch (err) {
-    console.error('User get error:', err);
-    res.status(500).json({ error: 'Server error' });
-  }
-});
-
-router.put('/me/profile', requireAuth, async (req: Request, res: Response) => {
-  try {
-    const { display_name, bio, avatar_url } = req.body;
-
-    if (display_name && display_name.length > 50) {
-      res.status(400).json({ error: 'Display name must be 50 characters or less' });
-      return;
-    }
-    if (bio && bio.length > 200) {
-      res.status(400).json({ error: 'Bio must be 200 characters or less' });
-      return;
-    }
-    if (req.body.custom_status && req.body.custom_status.length > 80) {
-      res.status(400).json({ error: 'Custom status must be 80 characters or less' });
-      return;
-    }
-
-    const userResult = await pool.query(
-      `SELECT last_profile_edit FROM users WHERE id = $1`,
-      [req.user!.userId]
-    );
-    if (userResult.rows.length === 0) {
-      res.status(404).json({ error: 'User not found' });
-      return;
-    }
-
-    const lastEdit = userResult.rows[0].last_profile_edit;
-    if (lastEdit) {
-      const lastEditMs = new Date(lastEdit).getTime();
-      const now = Date.now();
-      if (now - lastEditMs < THREE_MONTHS_MS) {
-        const nextEditAt = new Date(lastEditMs + THREE_MONTHS_MS).toISOString();
-        res.status(429).json({
-          error: 'Profile edit cooldown active',
-          nextEditAt,
-          canEdit: false,
-        });
-        return;
+    if (!blockedByMe && !blockedMe) {
+      const friends = await c.pool.query('SELECT 1 FROM friends WHERE user_id = $1 AND friend_id = $2', [me, other]);
+      if (friends.rows.length > 0) friendStatus = 'friends';
+      else {
+        const fr = await c.pool.query<{ id: string; status: string; from_user_id: string }>(
+          `SELECT id, status, from_user_id FROM friend_requests WHERE status = 'pending' AND ((from_user_id = $1 AND to_user_id = $2) OR (from_user_id = $2 AND to_user_id = $1))`,
+          [me, other],
+        );
+        if (fr.rows[0]) { friendStatus = fr.rows[0].from_user_id === me ? 'pending_sent' : 'pending_received'; requestId = fr.rows[0].id; }
       }
     }
+    // `blockedByMe` / `mutedByMe` describe the caller's own choices only; whether someone blocked the caller is never revealed.
+    res.json({ ...profile, friendStatus, requestId, blockedByMe, mutedByMe });
+  }));
 
-    const result = await pool.query(
-      `UPDATE users
-       SET display_name = COALESCE($1, display_name),
-           bio = COALESCE($2, bio),
-           custom_status = COALESCE($3, custom_status),
-           avatar_url = COALESCE($4, avatar_url),
-           last_profile_edit = NOW()
-       WHERE id = $5
-       RETURNING id, display_name, avatar_url, custom_status, bio, last_profile_edit, created_at`,
-      [display_name || null, bio ?? null, req.body.custom_status ?? null, avatar_url || null, req.user!.userId]
-    );
-
-    res.json({ user: result.rows[0] });
-  } catch (err) {
-    console.error('User profile update error:', err);
-    res.status(500).json({ error: 'Server error' });
-  }
-});
-
-router.get('/me/edit-status', requireAuth, async (req: Request, res: Response) => {
-  try {
-    const result = await pool.query(
-      `SELECT last_profile_edit FROM users WHERE id = $1`,
-      [req.user!.userId]
-    );
-    if (result.rows.length === 0) {
-      res.status(404).json({ error: 'User not found' });
-      return;
-    }
-    const lastEdit = result.rows[0].last_profile_edit;
-    if (!lastEdit) {
-      res.json({ canEdit: true, nextEditAt: null, lastEdit: null });
-      return;
-    }
-    const lastEditMs = new Date(lastEdit).getTime();
-    const now = Date.now();
-    const elapsed = now - lastEditMs;
-    const canEdit = elapsed >= THREE_MONTHS_MS;
-    const nextEditAt = new Date(lastEditMs + THREE_MONTHS_MS).toISOString();
-
-    res.json({ canEdit, nextEditAt, lastEdit });
-  } catch (err) {
-    console.error('Edit status error:', err);
-    res.status(500).json({ error: 'Server error' });
-  }
-});
-
-export default router;
+  return r;
+}

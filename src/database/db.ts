@@ -1,13 +1,25 @@
 import Dexie, { type Table } from 'dexie';
 import type { Message } from '../types';
 
+export interface MetaRecord {
+  key: string;
+  value: string;
+}
+
 class MyDatabase extends Dexie {
   messages!: Table<Message>;
+  /** Small bookkeeping rows (e.g. the last server reset version this cache was synchronised with). */
+  meta!: Table<MetaRecord>;
 
   constructor() {
     super('ChatAppDatabase');
     this.version(1).stores({
       messages: 'id, senderId, createdAt'
+    });
+    // v2 only adds the `meta` table; the `messages` store and its data are untouched.
+    this.version(2).stores({
+      messages: 'id, senderId, createdAt',
+      meta: 'key',
     });
   }
 
@@ -29,17 +41,6 @@ class MyDatabase extends Dexie {
       }
     } finally {
       this.pruneInProgress = false;
-    }
-  }
-
-  async purgeOlderThan(days: number): Promise<void> {
-    const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
-    const deleted = await this.messages
-      .where('createdAt')
-      .below(cutoff)
-      .delete();
-    if (deleted > 0) {
-      console.log(`IndexedDB: purged ${deleted} messages older than ${days} days`);
     }
   }
 }
