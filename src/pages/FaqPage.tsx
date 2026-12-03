@@ -103,7 +103,142 @@ const faqs = [
     category: 'General',
     question: 'How do I get help?',
     answer: (
-      <P>Open the Support Center from the menu and create a ticket: login problems, messaging issues, friend requests, account and privacy questions, safety concerns or bugs. You’ll get a ticket reference, can read our replies, and can reply while the ticket is open. If you’re in danger, contact your local emergency services first.</P>
+      <>
+        <P>For account, login or messaging problems, open the Support Center from the menu and create a ticket. You’ll get a ticket reference and can follow its status.</P>
+        <P>For anything else, use the contact form on my portfolio: <a href="https://portfolio-beta-sam.vercel.app" target="_blank" rel="noopener noreferrer" className="text-indigo-600 dark:text-indigo-400 underline">portfolio-beta-sam.vercel.app</a>. If you are in danger, contact your local emergency services first.</P>
+      </>
+    ),
+  },
+  {
+    icon: User, color: 'bg-indigo-100 dark:bg-indigo-900/30', iconColor: 'text-indigo-600',
+    category: 'General',
+    question: 'Is there an age requirement?',
+    answer: (
+      <>
+        <P><strong>Universal Chat Area is for adults aged 18 and over only.</strong> It is not designed for children or teenagers. If you are under 18, please do not create an account or use the site.</P>
+        <P>If you believe a minor is using the service, report it through the contact form on the portfolio. Accounts that belong to minors may be suspended or removed. Never share personal details, meet strangers, or arrange payments through the chat.</P>
+      </>
+    ),
+  },
+  {
+    icon: MessageSquare, color: 'bg-sky-100 dark:bg-sky-900/30', iconColor: 'text-sky-600',
+    category: 'General',
+    question: 'Is #general a public chat room?',
+    answer: (
+      <>
+        <P>No. #general is a friends-only room. Only you and people you have accepted as friends can read it. It is not a global or public lobby, and strangers cannot join it.</P>
+        <P>Direct messages are visible only to the two people in the conversation. The server still processes messages to deliver them, enforce blocks and handle reports, so this is not a private anonymous network.</P>
+      </>
+    ),
+  },
+  {
+    icon: Search, color: 'bg-emerald-100 dark:bg-emerald-900/30', iconColor: 'text-emerald-600',
+    category: 'Usage',
+    question: 'What is the six-digit #ID next to my name?',
+    answer: (
+      <>
+        <P>Every account gets a unique six-digit public ID the first time it signs in with Google. You do not choose it, and it is never reused after an account is deleted. Your ID is shown in the sidebar and on your profile; you can copy it with the copy button.</P>
+        <P>Friends can search for you by display name or by ID in the friend search box. Share your ID only with people you trust. The owner’s account is <strong>#000000</strong>; regular accounts start at <strong>#000001</strong>.</P>
+      </>
+    ),
+  },
+  {
+    icon: Smartphone, color: 'bg-violet-100 dark:bg-violet-900/30', iconColor: 'text-violet-600',
+    category: 'Usage',
+    question: 'Can I use the same account on more than one device?',
+    answer: (
+      <>
+        <P>Yes. Sign in with the same Google account on each device and you will see the same account, friends and conversations. Each browser keeps its own local cache of recent messages.</P>
+        <P>On a shared or public computer, sign out from the Profile page when you finish. Signing out clears the session cookie; you can also remove the browser’s local chat cache in Settings → Privacy.</P>
+      </>
+    ),
+  },
+  {
+    icon: User, color: 'bg-teal-100 dark:bg-teal-900/30', iconColor: 'text-teal-600',
+    category: 'Privacy',
+    question: 'How does online status work?',
+    answer: (
+      <>
+        <P>You appear online to your friends while the site is open and your browser is sending a recent heartbeat. If you close the site, sign out, or your browser stops sending heartbeats, you are shown as offline after about two minutes.</P>
+        <P>Only accepted friends see the online list. There is no public directory of who is online. A background tab may keep you online for a short time until the heartbeat stops; signing out marks you offline immediately.</P>
+      </>
+    ),
+  },
+  {
+    icon: Database, color: 'bg-amber-100 dark:bg-amber-900/30', iconColor: 'text-amber-600',
+    category: 'Privacy',
+    question: 'What information do you collect, and can I delete it?',
+    answer: (
+      <>
+        <P>From Google we receive your name, e-mail address and profile picture. You may add a display name, bio, status and avatar. We also store your friendships, messages, reactions, reports, support tickets and policy acceptances. We never receive your Google password.</P>
+        <P>You can delete your account from the Profile page. That removes your account, profile, friendships, messages and related records from the active database. Messages are also cleared for everyone every day at 3:00 AM IST. Copies may remain for a limited time in provider backups and logs, and other people may have screenshotted what you sent, so deletion cannot guarantee every copy everywhere is erased.</P>
+      </>
+    ),
+  },
+  {
+    icon: Database, color: 'bg-rose-100 dark:bg-rose-900/30', iconColor: 'text-rose-600',
+    category: 'Privacy',
+    question: 'Are my chats end-to-end encrypted?',
+    answer: (
+      <>
+        <P>No. Messages are protected in transit and stored so they can be delivered, but they are not end-to-end encrypted. The server processes message text to enforce blocks, handle reports and run basic moderation.</P>
+        <P>Please do not send passwords, one-time codes, bank details, medical information or anything else you would not want processed by the service. For sensitive conversations, use a dedicated end-to-end encrypted app instead.</P>
+      </>
+    ),
+  },
+  {
+    icon: Flag, color: 'bg-red-100 dark:bg-red-900/30', iconColor: 'text-red-600',
+    category: 'Safety',
+    question: 'How should I use block, mute and report responsibly?',
+    answer: (
+      <>
+        <P>Use these tools to protect yourself and others, not to harass, silence or retaliate against people. Do not create extra accounts to get around a block, do not file knowingly false reports, and do not use reports to target someone because you disagree with them.</P>
+        <P>Abusing privacy or safety features can lead to suspension. If someone is threatening you or you fear for your safety, contact your local emergency services first, then use the portfolio contact form to reach the owner. Reports made through a message menu are reviewed by an administrator.</P>
+      </>
+    ),
+  },
+  {
+    icon: Palette, color: 'bg-fuchsia-100 dark:bg-fuchsia-900/30', iconColor: 'text-fuchsia-600',
+    category: 'Usage',
+    question: 'Why can I edit my profile only once every three months?',
+    answer: (
+      <>
+        <P>The cooldown exists to prevent impersonation, rapid identity changes and abuse. It applies to your display name, bio, status and avatar. Choose your profile details carefully before saving.</P>
+        <P>You can pick a random generated avatar, use your Google picture, or paste an https image URL, then press <strong>Save Profile</strong>. If you change your avatar, refresh the page or reopen the chat if another device still shows the old image.</P>
+      </>
+    ),
+  },
+  {
+    icon: Database, color: 'bg-slate-100 dark:bg-slate-900/30', iconColor: 'text-slate-600',
+    category: 'General',
+    question: 'Can I recover messages after the daily reset or after deleting my account?',
+    answer: (
+      <>
+        <P>No. The daily reset permanently deletes messages and reactions from the live database. A browser cache is only a temporary copy and is not a backup; it is cleared when you sign out or when you use Settings → Privacy → Clear Chat Cache.</P>
+        <P>Deleting your account removes your account and related records from the active database. Some safety records may be retained as described in the Privacy Policy, and other people may have copied or screenshotted messages before deletion. We cannot restore deleted conversations.</P>
+      </>
+    ),
+  },
+  {
+    icon: Zap, color: 'bg-purple-100 dark:bg-purple-900/30', iconColor: 'text-purple-600',
+    category: 'Technical',
+    question: 'Why do messages sometimes take a moment to appear?',
+    answer: (
+      <>
+        <P>The app deliberately avoids paid realtime infrastructure. Direct conversations poll about every 2 seconds while the tab is visible, #general refreshes about every 10 seconds, and both slow down when the tab is hidden. Focusing the tab triggers an immediate refresh.</P>
+        <P>This keeps the service free to run and is usually fast enough for a small friends-only chat. It is not instant like a paid realtime service, and delivery can be slower on a poor connection.</P>
+      </>
+    ),
+  },
+  {
+    icon: MessageSquare, color: 'bg-green-100 dark:bg-green-900/30', iconColor: 'text-green-600',
+    category: 'General',
+    question: 'How do I contact the owner directly?',
+    answer: (
+      <>
+        <P>Use the contact form on my portfolio: <a href="https://portfolio-beta-sam.vercel.app" target="_blank" rel="noopener noreferrer" className="text-indigo-600 dark:text-indigo-400 underline">portfolio-beta-sam.vercel.app</a>. That is the best route for privacy questions, account problems, takedown requests and general feedback.</P>
+        <P>For message-level safety issues, use the report option in the message menu so the report includes the message reference. If you are in immediate danger, contact your local emergency services.</P>
+      </>
     ),
   },
 ];
@@ -121,7 +256,11 @@ const FaqPage: React.FC = () => {
     <div className="max-w-3xl mx-auto px-4 py-20">
       <motion.div className="text-center mb-10" {...fadeUp}>
         <h1 className="text-4xl font-extrabold text-gray-900 dark:text-white mb-4">Frequently Asked Questions</h1>
-        <p className="text-lg text-gray-600 dark:text-gray-200 max-w-2xl mx-auto">Straight answers about messaging, the daily chat reset, privacy and safety.</p>
+        <p className="text-lg text-gray-600 dark:text-gray-200 max-w-2xl mx-auto">Straight answers about messaging, the daily chat reset, privacy, safety and your account.</p>
+        <p className="mt-5 inline-flex items-center gap-2 rounded-full bg-red-100 px-4 py-2 text-xs font-bold text-red-700 dark:bg-red-500/15 dark:text-red-300">
+          <Flag size={14} aria-hidden="true" />
+          18+ only. Do not use this site if you are under 18.
+        </p>
       </motion.div>
 
       {/* Search */}
