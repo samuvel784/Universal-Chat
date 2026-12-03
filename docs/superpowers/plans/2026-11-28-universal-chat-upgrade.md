@@ -1,4 +1,4 @@
-# Universal Chat Area Phase 1 Upgrade Implementation Plan
+﻿# Universal Chat Area Phase 1 Upgrade Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans (no subagent tool available). Steps use checkbox syntax. Delivery is a ZIP, so the "commit" step of the skill template is replaced by "run the task's verification command"; no git/GitHub actions are permitted.
 
@@ -36,7 +36,7 @@
 
 ## File Structure
 
-Backend (`api/`): `app.ts` (factory), `index.ts` (Vercel entry), `container.ts` (wiring), `lib/{errors,validate,http,logger}.ts`, `middleware/{auth,activeAccount,admin,policy,rateLimits}.ts`, `repositories/types.ts`, `repositories/pg/*.ts`, `services/*.ts`, `routes/{blocks,mutes,reports,support,policy,system,admin}.ts`, rewritten `routes/messages.ts`, patched `friends/users/notifications/auth` routes.
+Backend (`server/`): `app.ts` (factory), `index.ts` (Vercel entry), `container.ts` (wiring), `lib/{errors,validate,http,logger}.ts`, `middleware/{auth,activeAccount,admin,policy,rateLimits}.ts`, `repositories/types.ts`, `repositories/pg/*.ts`, `services/*.ts`, `routes/{blocks,mutes,reports,support,policy,system,admin}.ts`, rewritten `routes/messages.ts`, patched `friends/users/notifications/auth` routes.
 Frontend (`src/`): `lib/api.ts`, `lib/chatCache.ts`, `database/db.ts`, `store/useChatStore.ts`, `components/ui/{Modal,ConfirmDialog,Toast,StateViews}.tsx`, `components/chat/DailyResetNotice.tsx`, `components/safety/*`, `content/policies.ts`, pages `Settings`, `Support`, `PolicyDocument`, `PolicyGate`, `admin/*`.
 
 ---
@@ -53,16 +53,16 @@ Frontend (`src/`): `lib/api.ts`, `lib/chatCache.ts`, `database/db.ts`, `store/us
 
 ### Task 2: Backend foundation
 
-**Files:** Create `api/lib/errors.ts`, `api/lib/validate.ts`, `api/lib/logger.ts`, `api/middleware/rateLimits.ts`, `api/app.ts`; Modify `api/index.ts`, `api/middleware/auth.ts`, `api/auth.ts`.
+**Files:** Create `server/lib/errors.ts`, `server/lib/validate.ts`, `server/lib/logger.ts`, `server/middleware/rateLimits.ts`, `server/app.ts`; Modify `server/index.ts`, `server/middleware/auth.ts`, `server/auth.ts`.
 **Interfaces:** `class ApiError(status, code, message, details?)`, `class FeatureUnavailableError(feature)`, `asyncHandler(fn)`, validators `str, uuid, oneOf, optStr, int`, `createApp(deps: AppDeps): Express`.
 
-- [ ] Test first: `tests/api/foundation.test.ts` — unknown `/api/x` -> 404 `{code:'NOT_FOUND'}`; bad JSON -> 400 `INVALID_JSON`; oversize body -> 413; `/api/health` exposes no schema; `/api/migrate` -> 404.
+- [ ] Test first: `tests/api/foundation.test.ts` â€” unknown `/api/x` -> 404 `{code:'NOT_FOUND'}`; bad JSON -> 400 `INVALID_JSON`; oversize body -> 413; `/api/health` exposes no schema; `/api/migrate` -> 404.
 - [ ] Implement; remove unauthenticated `/api/migrate`; make startup migration opt-in (`DB_AUTO_MIGRATE=true`); `trust proxy` = 1; rate limiter keyed by verified user id.
 - [ ] Remove token/email fragments from auth logs.
 
 ### Task 3: Relationship guard (block + mute) and message hardening
 
-**Files:** Create `api/repositories/types.ts`, `api/repositories/pg/{relationships,messages}.ts`, `api/services/relationships.ts`, `api/routes/{blocks,mutes}.ts`; Rewrite `api/routes/messages.ts`; Patch `friends.ts`, `notifications.ts`, `users.ts`.
+**Files:** Create `server/repositories/types.ts`, `server/repositories/pg/{relationships,messages}.ts`, `server/services/relationships.ts`, `server/routes/{blocks,mutes}.ts`; Rewrite `server/routes/messages.ts`; Patch `friends.ts`, `notifications.ts`, `users.ts`.
 **Interfaces:** `RelationshipRepository { addBlock, removeBlock, listBlocks, addMute, removeMute, listMutes, blockedEitherWay(a,b), blockedUserIdsFor(userId), blockersOf(userId), mutedBy(recipientIds, senderId) }`; `MessageStore` (list/insert/update/delete/accessibleMessage/react).
 
 - [ ] Tests: block -> DM send 403 `MESSAGE_NOT_ALLOWED`; reverse direction 403; DM read 403; general feed hides blockee; friend request both directions; notifications skip blocked + muted; mute leaves messages readable; unblock restores; self-block 400; non-existent target 404; unauthenticated 401; table missing -> 503 for writes.
@@ -71,13 +71,13 @@ Frontend (`src/`): `lib/api.ts`, `lib/chatCache.ts`, `database/db.ts`, `store/us
 ### Task 4: Reports, support, policy, system, suspension
 
 **Files:** Create repositories/services/routes for `reports`, `support`, `policy`, `system`, `moderation`; `middleware/{activeAccount,policy}.ts`.
-**Interfaces:** `ReportRepository`, `SupportRepository`, `PolicyRepository`, `ModerationRepository`, `CleanupStatusRepository` (see `api/repositories/types.ts`).
+**Interfaces:** `ReportRepository`, `SupportRepository`, `PolicyRepository`, `ModerationRepository`, `CleanupStatusRepository` (see `server/repositories/types.ts`).
 
 - [ ] Tests: report from message snapshots text + sender server-side; cannot report self / unseen message; dedupe; listing only own; statuses limited to five; ticket ownership (IDOR); reply only on open ticket; ticket cap; policy accept requires current version + all docs; enforcement `auto` vs `strict`; suspended user 403 `ACCOUNT_SUSPENDED`.
 
 ### Task 5: Admin API
 
-**Files:** `api/middleware/admin.ts`, `api/services/admin.ts`, `api/routes/admin.ts`.
+**Files:** `server/middleware/admin.ts`, `server/services/admin.ts`, `server/routes/admin.ts`.
 
 - [ ] Tests: non-admin 403 on every admin route; admin allowlist by verified DB email; suspend writes audit row first; audit failure aborts; cannot suspend self/admin; overview stats are `{available:false}` when sources missing (never fabricated).
 

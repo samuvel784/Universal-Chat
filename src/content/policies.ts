@@ -1,7 +1,7 @@
 /**
  * Policy documents shown in the app. Single source for the policy pages, the acceptance
  * screen and the static footer links. `POLICY_CONTENT_VERSION` must equal the server's
- * POLICY_VERSION (api/policy/versions.ts); a test enforces this. Bump both when a
+ * POLICY_VERSION (server/policy/versions.ts); a test enforces this. Bump both when a
  * material change requires users to accept again.
  */
 export const POLICY_CONTENT_VERSION = '2026-11-28';

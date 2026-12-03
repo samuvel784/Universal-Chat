@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { signJwt } from '../../api/auth.js';
-import { POLICY_DOCUMENT_IDS, POLICY_VERSION } from '../../api/policy/versions.js';
+import { signJwt } from '../../server/auth.js';
+import { POLICY_DOCUMENT_IDS, POLICY_VERSION } from '../../server/policy/versions.js';
 import { FULL_DB, LEGACY_DB, startHarness, uuid, type Harness } from './harness.js';
 
 describe.skipIf(!FULL_DB)('policy acceptance gate', () => {

@@ -48,6 +48,6 @@ The policies in `src/content/policies.ts` are written to describe what the app a
 
 ## After the review
 
-1. Update `src/content/policies.ts` and `api/policy/versions.ts` to the same new version string (a test enforces this).
+1. Update `src/content/policies.ts` and `server/policy/versions.ts` to the same new version string (a test enforces this).
 2. Users will be asked to accept the new version before chatting again.
 3. Keep a copy of the reviewed version and the date it took effect.

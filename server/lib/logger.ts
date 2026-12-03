@@ -32,7 +32,7 @@ export function requestLogger(req: Request, res: Response, next: NextFunction) {
       path: req.baseUrl + req.path,
       status: res.statusCode,
       ms: Date.now() - started,
-      userId: req.user?.userId,
+      userId: (req as Request & { user?: { userId?: string } }).user?.userId,
     });
   });
   next();

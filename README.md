@@ -21,11 +21,11 @@ A text-only chat for friends. Sign in with Google, add friends, and talk in the 
 
 ```
 Browser (React + TypeScript + Vite)
-  ├─ REST /api/*  ──► Express (api/app.ts) ──► services ──► repositories ──► Postgres (Supabase)
+  ├─ REST /api/*  ──► Express (server/app.ts) ──► services ──► repositories ──► Postgres (Supabase)
   └─ IndexedDB (Dexie): write-through cache of recent messages only
 ```
 
-- `api/app.ts` builds the Express app from repository interfaces (`api/repositories/types.ts`), so every feature is a service over an interface.
+- `server/app.ts` builds the Express app from repository interfaces (`server/repositories/types.ts`), so every feature is a service over an interface. Only `api/index.ts` lives in Vercel's `/api` folder, so the deployment creates a single serverless function (the Hobby plan allows 12).
 - No browser Supabase key is shipped. RLS is enabled on every table and no policy grants `anon`/`authenticated`, so the auto-generated Supabase REST API cannot read users or messages.
 - Authorisation always uses the identity from the verified JWT, never ids sent by the client. Admin rights come from the `ADMIN_EMAILS` allowlist checked on the server.
 - The daily reset is a `pg_cron` job at 21:30 UTC (3:00 AM IST) that deletes messages, zeroes unread counters and records a reset version. The app only reads its status (`GET /api/system/cleanup-status`).
@@ -103,12 +103,13 @@ Every account gets a six-digit public ID when it is first created by signing in 
 
 ## Policies and privacy
 
-The policy text lives in `src/content/policies.ts`. Its version must equal `api/policy/versions.ts`; a test enforces this. Bump both when a material change requires users to accept again.
+The policy text lives in `src/content/policies.ts`. Its version must equal `server/policy/versions.ts`; a test enforces this. Bump both when a material change requires users to accept again.
 
 ## Project structure
 
 ```
-api/            Express app: routes/, services/, repositories/ (interfaces + pg/), middleware/, lib/
+api/            Vercel entry point (single serverless function); re-exports server/
+server/         Express app: routes/, services/, repositories/ (interfaces + pg/), middleware/, lib/
 src/            React app: pages/ (settings/, admin/), components/ (chat, safety, policy, ui), content/, store/, lib/
 tests/          api/ (database-backed) and web/ (component tests)
 docs/           Implementation plan

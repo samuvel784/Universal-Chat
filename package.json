@@ -5,11 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:api": "tsx watch api/dev.ts",
+    "dev:api": "tsx watch server/dev.ts",
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "migrate": "tsx -e \"import { migrate } from './api/db.js'; await migrate(); process.exit();\"",
+    "migrate": "tsx -e \"import { migrate } from './server/db.js'; await migrate(); process.exit();\"",
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "typecheck:api": "tsc -p tsconfig.api.json",
     "test": "vitest run",

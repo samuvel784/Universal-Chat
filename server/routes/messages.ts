@@ -8,11 +8,17 @@ import type { RouteContext } from './context.js';
 export const MAX_MESSAGE_LENGTH = 1000;
 const CLOCK_SKEW_MS = 5 * 60 * 1000;
 const PICTOGRAPHIC_RE = /\p{Extended_Pictographic}/u;
-const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+type GraphemeSegmenter = { segment(input: string): Iterable<unknown> };
+const SegmenterCtor = (Intl as unknown as {
+  Segmenter?: new (locales?: string | string[], options?: { granularity: 'grapheme' }) => GraphemeSegmenter;
+}).Segmenter;
+const segmenter: GraphemeSegmenter | null =
+  typeof SegmenterCtor === 'function' ? new SegmenterCtor(undefined, { granularity: 'grapheme' }) : null;
 
 /** Exactly one emoji: a single grapheme cluster that contains a pictographic character. */
 function isSingleEmoji(value: string): boolean {
   if (value.length === 0 || value.length > 16 || !PICTOGRAPHIC_RE.test(value)) return false;
+  if (!segmenter) return [...value].length === 1;
   return [...segmenter.segment(value)].length === 1;
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { POLICY_DOCUMENTS, POLICY_VERSION } from '../../api/policy/versions';
+import { POLICY_DOCUMENTS, POLICY_VERSION } from '../../server/policy/versions';
 import { DAILY_RESET_NOTICE, POLICIES, POLICY_CONTENT_VERSION, SAFETY_NOTICE } from '../../src/content/policies';
 
 describe('policy content', () => {

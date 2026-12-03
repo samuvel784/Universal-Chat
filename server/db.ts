@@ -172,8 +172,8 @@ export async function migrate() {
 
 // Auto-run migration when executed directly
 const isMain = process.argv[1] && (
-  process.argv[1].replace(/\\/g, '/').includes('/api/db.ts') ||
-  process.argv[1].replace(/\\/g, '/').includes('/api/db.js')
+  process.argv[1].replace(/\\/g, '/').includes('/server/db.ts') ||
+  process.argv[1].replace(/\\/g, '/').includes('/server/db.js')
 );
 if (isMain) {
   migrate().then(() => {

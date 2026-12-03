@@ -66,7 +66,7 @@ describe('text-only chat (media removed)', () => {
   });
 
   it('no API route exists for uploads, attachments or media', () => {
-    const routes = sourceFiles('api/routes').map((f) => readFileSync(f, 'utf8')).join('\n');
+    const routes = sourceFiles('server/routes').map((f) => readFileSync(f, 'utf8')).join('\n');
     expect(routes).not.toMatch(/['"`]\/(upload|attachments?|media|files?)['"`/]/i);
   });
 });

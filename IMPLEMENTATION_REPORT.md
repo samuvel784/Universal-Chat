@@ -1,4 +1,4 @@
-# Implementation Report: Universal Chat Area Phase 1 (frontend + backend)
+﻿# Implementation Report: Universal Chat Area Phase 1 (frontend + backend)
 
 Scope reminder: only source code was changed. No database was modified, no SQL migration was written or applied to any real database, no Cron job, no Vercel or GitHub change, no deployment, no environment variable change. **This is not a production-ready release.** Several features cannot work until Phase 2 creates the database objects listed in `PHASE_2_DATABASE_REQUIREMENTS.md`.
 
@@ -15,9 +15,9 @@ Scope reminder: only source code was changed. No database was modified, no SQL m
 |---|---|
 | Text-only chat | Send, reply, edit, delete, reactions preserved. Server-side validation: UUID ids, 1 to 1000 chars, reply must target a visible message in the same conversation, reactions must be a single emoji, server-authoritative timestamps. |
 | Daily reset (Phase 1 part) | Exact required notice in the chat (banner, landing, policy gate, Settings). `GET /api/system/cleanup-status` reports the scheduled time and whether the server has recorded a reset. Reads ignore anything older than the recorded reset. The old cleanup is gone. |
-| Clear Chat Cache | Settings → Privacy. Confirmation dialog, clears only the Dexie `messages` table, keeps token/session/settings/friends/other databases/service worker, shows a success message. The cache is also cleared on sign-out and account deletion. The browser purges its cache when the server's reset version changes; it never uses the device clock. |
-| Blocking | Block/unblock from the DM header, message menu, friend-list menu, profile page and profile popover. Backend rejects DMs both ways (neutral `MESSAGE_NOT_ALLOWED`), rejects friend requests both ways, hides the blocked user's general-chat messages and reactions, blocks reading the conversation, hides the pair from friend lists, search and notifications, never tells the blocked person. Friendships are not deleted. Settings → Blocked users (name, #id, date, Unblock). |
-| Muting | Separate feature: notifications only (server skips unread increments; browser notifications and title counter skip). Messages stay readable, friendship untouched. Settings → Muted users. |
+| Clear Chat Cache | Settings â†’ Privacy. Confirmation dialog, clears only the Dexie `messages` table, keeps token/session/settings/friends/other databases/service worker, shows a success message. The cache is also cleared on sign-out and account deletion. The browser purges its cache when the server's reset version changes; it never uses the device clock. |
+| Blocking | Block/unblock from the DM header, message menu, friend-list menu, profile page and profile popover. Backend rejects DMs both ways (neutral `MESSAGE_NOT_ALLOWED`), rejects friend requests both ways, hides the blocked user's general-chat messages and reactions, blocks reading the conversation, hides the pair from friend lists, search and notifications, never tells the blocked person. Friendships are not deleted. Settings â†’ Blocked users (name, #id, date, Unblock). |
+| Muting | Separate feature: notifications only (server skips unread increments; browser notifications and title counter skip). Messages stay readable, friendship untouched. Settings â†’ Muted users. |
 | Reporting | Eight categories, optional details, from profile, DM header and message menu. For message reports the server derives the reported user from the message and **saves a copy of the text** in the report (no foreign key to messages), so reports survive the daily reset. Statuses: Submitted, Under Review, Action Taken, Resolved, Closed. Reporters see only their own reports and only status-level fields. Duplicate and daily-volume limits. |
 | Support Center | `/support`: create ticket (nine categories), reference `UC-YYYYMMDD-XXXXXX`, list, detail, reply while open, status/priority/resolution visible. Ownership enforced in every query. Safety category auto-prioritised. Open-ticket and reply caps. |
 | Admin dashboard | `/admin` (separate lazy chunk). Overview (real numbers or "Not available"), user search/detail, suspend (timed or until reinstated) and reinstate with mandatory reason, report review with mandatory decision for Action Taken/Resolved/Closed, ticket replies/status/priority/resolution, moderation history. Server-side `ADMIN_EMAILS` check on every call; no admin secret in the frontend. Admin actions are audited in the same transaction as the change and fail (503) if the audit table is missing. Admins cannot suspend themselves or other admins. |
@@ -28,35 +28,35 @@ Scope reminder: only source code was changed. No database was modified, no SQL m
 
 ### Created (89)
 - `PHASE_2_DATABASE_REQUIREMENTS.md`
-- `api/app.ts`
-- `api/container.ts`
-- `api/lib/errors.ts`
-- `api/lib/logger.ts`
-- `api/lib/validate.ts`
-- `api/middleware/gates.ts`
-- `api/middleware/rateLimits.ts`
-- `api/policy/versions.ts`
-- `api/repositories/pg/cleanup.ts`
-- `api/repositories/pg/helpers.ts`
-- `api/repositories/pg/messages.ts`
-- `api/repositories/pg/moderation.ts`
-- `api/repositories/pg/policy.ts`
-- `api/repositories/pg/relationships.ts`
-- `api/repositories/pg/reports.ts`
-- `api/repositories/pg/support.ts`
-- `api/repositories/pg/users.ts`
-- `api/repositories/types.ts`
-- `api/routes/admin.ts`
-- `api/routes/context.ts`
-- `api/routes/relationships.ts`
-- `api/routes/safety.ts`
-- `api/services/admin.ts`
-- `api/services/messageAccess.ts`
-- `api/services/policy.ts`
-- `api/services/relationships.ts`
-- `api/services/reports.ts`
-- `api/services/support.ts`
-- `api/services/system.ts`
+- `server/app.ts`
+- `server/container.ts`
+- `server/lib/errors.ts`
+- `server/lib/logger.ts`
+- `server/lib/validate.ts`
+- `server/middleware/gates.ts`
+- `server/middleware/rateLimits.ts`
+- `server/policy/versions.ts`
+- `server/repositories/pg/cleanup.ts`
+- `server/repositories/pg/helpers.ts`
+- `server/repositories/pg/messages.ts`
+- `server/repositories/pg/moderation.ts`
+- `server/repositories/pg/policy.ts`
+- `server/repositories/pg/relationships.ts`
+- `server/repositories/pg/reports.ts`
+- `server/repositories/pg/support.ts`
+- `server/repositories/pg/users.ts`
+- `server/repositories/types.ts`
+- `server/routes/admin.ts`
+- `server/routes/context.ts`
+- `server/routes/relationships.ts`
+- `server/routes/safety.ts`
+- `server/services/admin.ts`
+- `server/services/messageAccess.ts`
+- `server/services/policy.ts`
+- `server/services/relationships.ts`
+- `server/services/reports.ts`
+- `server/services/support.ts`
+- `server/services/system.ts`
 - `docs/superpowers/plans/2026-11-28-universal-chat-upgrade.md`
 - `src/components/chat/DailyResetNotice.tsx`
 - `src/components/layout/PageShell.tsx`
@@ -122,14 +122,14 @@ Scope reminder: only source code was changed. No database was modified, no SQL m
 ### Modified (39)
 - `.env.example`
 - `README.md`
-- `api/auth.ts`
-- `api/index.ts`
-- `api/middleware/auth.ts`
-- `api/routes/auth.ts`
-- `api/routes/friends.ts`
-- `api/routes/messages.ts`
-- `api/routes/notifications.ts`
-- `api/routes/users.ts`
+- `server/auth.ts`
+- `server/index.ts`
+- `server/middleware/auth.ts`
+- `server/routes/auth.ts`
+- `server/routes/friends.ts`
+- `server/routes/messages.ts`
+- `server/routes/notifications.ts`
+- `server/routes/users.ts`
 - `eslint.config.js`
 - `package-lock.json`
 - `package.json`
@@ -160,7 +160,7 @@ Scope reminder: only source code was changed. No database was modified, no SQL m
 - `src/store/useChatStore.ts`
 - `src/types/index.ts`
 
-Several files in this list changed only because of mechanical clean-ups (explicit transition properties instead of `transition: all`, `…` instead of `...`, a few `aria-label`s): `BlogPage`, `ContactPage`, `SpinModal`, `ErrorBoundary`, `FriendRequestList`, `SearchOverlay`. `package-lock.json` was regenerated (see section 6, item 14).
+Several files in this list changed only because of mechanical clean-ups (explicit transition properties instead of `transition: all`, `â€¦` instead of `...`, a few `aria-label`s): `BlogPage`, `ContactPage`, `SpinModal`, `ErrorBoundary`, `FriendRequestList`, `SearchOverlay`. `package-lock.json` was regenerated (see section 6, item 14).
 
 ### Removed (4)
 - `src/components/ui/SettingsModal.tsx`
@@ -168,7 +168,7 @@ Several files in this list changed only because of mechanical clean-ups (explici
 - `src/pages/PrivacyPage.tsx`
 - `src/pages/TermsPage.tsx`
 
-Replaced by `PolicyPage`, `SettingsPage` and the new settings sections. `api/db.ts` and `npm run migrate` are unchanged.
+Replaced by `PolicyPage`, `SettingsPage` and the new settings sections. `server/db.ts` and `npm run migrate` are unchanged.
 
 ## 4. Existing features preserved
 
@@ -202,7 +202,7 @@ Google sign-in flow (untouched in the browser), JWT sessions, friends and friend
 9. Settings (text size, spacing, Enter-to-send) were stored but never used. They now apply.
 10. After picking a conversation on mobile the drawer stayed open (found in the browser run). Fixed.
 11. My own first version had a re-render loop caused by an unstable selector. It was caught by the browser run, fixed, and a regression test added.
-12. `api/` was never type-checked; the app had 10 TypeScript errors and 36 ESLint findings. Now 0 type errors and 15 lint findings, all in untouched logic.
+12. `server/` was never type-checked; the app had 10 TypeScript errors and 36 ESLint findings. Now 0 type errors and 15 lint findings, all in untouched logic.
 13. Legacy `message_reports` would be wiped by the daily reset (cascade). Replaced by `user_reports`.
 14. `npm ci` failed because `package-lock.json` was out of sync with `package.json`. I regenerated it with `npm install`, which may also have bumped some patch versions. Review the lock-file diff.
 

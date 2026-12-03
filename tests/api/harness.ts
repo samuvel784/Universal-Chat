@@ -1,12 +1,12 @@
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { Pool } from 'pg';
-import { createApp } from '../../api/app.js';
-import { createPgRepositories } from '../../api/container.js';
-import { signJwt } from '../../api/auth.js';
-import { adminDirectoryFromEnv } from '../../api/middleware/gates.js';
-import { DEFAULT_RULES, type LimiterName } from '../../api/middleware/rateLimits.js';
-import type { PolicyMode } from '../../api/services/policy.js';
+import { createApp } from '../../server/app.js';
+import { createPgRepositories } from '../../server/container.js';
+import { signJwt } from '../../server/auth.js';
+import { adminDirectoryFromEnv } from '../../server/middleware/gates.js';
+import { DEFAULT_RULES, type LimiterName } from '../../server/middleware/rateLimits.js';
+import type { PolicyMode } from '../../server/services/policy.js';
 
 /** DB-backed tests need a scratch Postgres with the legacy schema (+ Phase 2 tables for TEST_DATABASE_URL). */
 export const FULL_DB = process.env.TEST_DATABASE_URL;

@@ -1,6 +1,6 @@
-# Phase 2: Database, Scheduler and Configuration Requirements
+﻿# Phase 2: Database, Scheduler and Configuration Requirements
 
-This document lists everything the Phase 1 code needs from the database and the platform. **It contains no executable SQL on purpose.** Table and column names below are exactly the ones the Phase 1 repositories query (`api/repositories/pg/*.ts`), so treat them as the contract. If you change a name, change the repository too.
+This document lists everything the Phase 1 code needs from the database and the platform. **It contains no executable SQL on purpose.** Table and column names below are exactly the ones the Phase 1 repositories query (`server/repositories/pg/*.ts`), so treat them as the contract. If you change a name, change the repository too.
 
 Until these objects exist, each feature answers HTTP 503 `FEATURE_UNAVAILABLE` and the UI shows an "isn't available yet" state (verified by `tests/api/legacy.test.ts`).
 
@@ -53,7 +53,7 @@ The existing `message_reports` table references `messages` with `ON DELETE CASCA
 
 ## 2. New tables
 
-All new tables: enable RLS, no policies (see §0). Timestamps are `timestamptz` defaulting to `now()`. Primary keys are `uuid` defaulting to `gen_random_uuid()` unless noted.
+All new tables: enable RLS, no policies (see Â§0). Timestamps are `timestamptz` defaulting to `now()`. Primary keys are `uuid` defaulting to `gen_random_uuid()` unless noted.
 
 ### 2.1 `user_blocks`
 
@@ -79,7 +79,7 @@ Same shape with `muter_id`, `muted_id`, `created_at`; primary key (`muter_id`, `
 | `documents` | text[] | not null (the five document ids accepted) |
 | `accepted_at` | timestamptz | not null |
 
-UNIQUE (`user_id`, `policy_version`). No IP address or device data is stored. When the policy text changes materially, change `POLICY_VERSION` in `api/policy/versions.ts` and `POLICY_CONTENT_VERSION` in `src/content/policies.ts` together; users are asked again automatically.
+UNIQUE (`user_id`, `policy_version`). No IP address or device data is stored. When the policy text changes materially, change `POLICY_VERSION` in `server/policy/versions.ts` and `POLICY_CONTENT_VERSION` in `src/content/policies.ts` together; users are asked again automatically.
 
 ### 2.4 `user_reports`
 
@@ -169,7 +169,7 @@ Indexes: (`created_at` DESC), (`target_user_id`, `created_at` DESC). The app onl
 
 ## 4. Optional: administrator roles
 
-Phase 1 decides administrators from the `ADMIN_EMAILS` environment variable (matched against the e-mail stored in `users`, never against anything the client sends). Every administrator has the same permissions. If you need roles, add an `admin_roles` table and extend `AdminDirectory` in `api/repositories/types.ts`.
+Phase 1 decides administrators from the `ADMIN_EMAILS` environment variable (matched against the e-mail stored in `users`, never against anything the client sends). Every administrator has the same permissions. If you need roles, add an `admin_roles` table and extend `AdminDirectory` in `server/repositories/types.ts`.
 
 ## 5. Configuration for the Vercel project (Phase 2/deployment)
 
@@ -182,11 +182,11 @@ Phase 1 decides administrators from the `ADMIN_EMAILS` environment variable (mat
 
 No change to `vercel.json` is required by the code. Review the existing Content-Security-Policy there if you add any new third-party origin (none were added).
 
-**Rate limiting:** limits are enforced per server instance in memory. On Vercel's serverless runtime that means they are approximate. For strict limits across instances, use a shared store (for example a Redis-compatible service) in `api/middleware/rateLimits.ts`.
+**Rate limiting:** limits are enforced per server instance in memory. On Vercel's serverless runtime that means they are approximate. For strict limits across instances, use a shared store (for example a Redis-compatible service) in `server/middleware/rateLimits.ts`.
 
 ## 6. Verification checklist after Phase 2
 
-1. Create a **separate, throwaway** database with the legacy schema plus the tables above, and run `TEST_DATABASE_URL=… npm test`. All API tests should pass. (The tests wipe tables and refuse non-local hosts; do not point them at production.)
+1. Create a **separate, throwaway** database with the legacy schema plus the tables above, and run `TEST_DATABASE_URL=â€¦ npm test`. All API tests should pass. (The tests wipe tables and refuse non-local hosts; do not point them at production.)
 2. `GET /api/system/capabilities` (as a signed-in user) should report every feature `available`; `GET /api/admin/system` shows the same plus the schema check.
 3. Run the scheduler job manually once. Confirm `chat_reset_state` changed, messages and reactions are gone, friendships remain, the admin overview shows the reset time, and an open browser tab shows an empty conversation after its next refresh.
 4. Block a user, send a direct message to or from them: it must be rejected with `MESSAGE_NOT_ALLOWED`.
