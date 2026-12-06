@@ -58,8 +58,9 @@ export default function NotificationsSection() {
   const test = async () => {
     setBusy(true);
     try {
-      await sendTestPush();
-      toast.show('Test notification sent. If nothing appears, check your system notification settings.', 'success');
+      const { delivered } = await sendTestPush();
+      if (delivered > 0) toast.show(`Test notification sent to ${delivered} device${delivered === 1 ? '' : 's'}. If nothing appears, check your system notification settings.`, 'success');
+      else toast.show('No subscribed device was found. Tap Enable notifications first, then try again.', 'error');
     } catch (err) {
       const code = (err as { code?: string }).code;
       toast.show(code === 'PUSH_NOT_CONFIGURED' ? 'Push delivery is not configured on the server yet.' : 'Could not send the test notification.', 'error');

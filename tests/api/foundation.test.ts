@@ -10,7 +10,9 @@ describe('API foundation', () => {
   it('health reports status only, no schema details', async () => {
     const r = await h.call('GET', '/api/health');
     expect(r.status).toBe(200);
-    expect(Object.keys(r.body).sort()).toEqual(['status', 'timestamp']);
+    // Only a boolean feature flag is allowed alongside status/timestamp.
+    expect(Object.keys(r.body).sort()).toEqual(['push', 'status', 'timestamp']);
+    expect(typeof r.body.push).toBe('boolean');
   });
 
   it('the unauthenticated /api/migrate endpoint no longer exists', async () => {

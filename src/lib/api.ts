@@ -207,7 +207,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ endpoint }),
       }),
-    test: () => request<{ success: boolean }>('/api/notifications/test', { method: 'POST' }),
+    test: () => request<{ success: boolean; delivered: number }>('/api/notifications/test', { method: 'POST' }),
   },
   presence: {
     heartbeat: () => request<{ success: boolean }>('/api/presence/heartbeat', { method: 'POST' }),

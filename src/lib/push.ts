@@ -95,6 +95,20 @@ export async function syncPushSubscription(): Promise<void> {
   try { await saveSubscription(sub); } catch { /* offline or server not configured */ }
 }
 
+/**
+ * Removes this device from the signed-in account on the server but keeps the
+ * browser permission/subscription, so the next sign-in can re-attach it without
+ * prompting again. Used on sign-out to stop notifications on shared devices.
+ */
+export async function detachPushSubscription(): Promise<void> {
+  const sub = await currentSubscription();
+  if (!sub) return;
+  try {
+    const { api } = await import('./api');
+    await api.notifications.unsubscribe(sub.endpoint);
+  } catch { /* signing out must still work */ }
+}
+
 export async function disablePush(): Promise<void> {
   const sub = await currentSubscription();
   if (!sub) return;
@@ -106,7 +120,7 @@ export async function disablePush(): Promise<void> {
   try { await sub.unsubscribe(); } catch { /* ignore */ }
 }
 
-export async function sendTestPush(): Promise<void> {
+export async function sendTestPush(): Promise<{ delivered: number }> {
   const { api } = await import('./api');
-  await api.notifications.test();
+  return api.notifications.test();
 }

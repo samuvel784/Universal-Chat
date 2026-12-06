@@ -1,4 +1,4 @@
-const CACHE_NAME = 'universal-chat-v4';
+const CACHE_NAME = 'universal-chat-v5';
 const STATIC_ASSETS = [
   '/favicon.svg',
   '/manifest.json',
@@ -38,8 +38,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title || 'Universal Chat Area', {
       body: payload.body || '',
-      icon: '/icons/icon-192.svg',
-      badge: '/icons/icon-192.svg',
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
       tag: payload.tag || 'universal-chat',
       renotify: true,
       data: { url: payload.url || '/chat' },

@@ -64,11 +64,15 @@ async function getApi(): Promise<WebPushApi | null> {
   return apiPromise;
 }
 
-/** Sends one notification to every registered device of the given users. */
-export async function sendPushToUsers(pool: Pool, userIds: string[], notification: PushNotification): Promise<void> {
-  if (userIds.length === 0 || !isPushConfigured()) return;
+/**
+ * Sends one notification to every registered device of the given users.
+ * Returns how many deliveries the push service accepted, so the test button can
+ * say "no subscribed device" instead of claiming success.
+ */
+export async function sendPushToUsers(pool: Pool, userIds: string[], notification: PushNotification): Promise<number> {
+  if (userIds.length === 0 || !isPushConfigured()) return 0;
   const api = await getApi();
-  if (!api) return;
+  if (!api) return 0;
 
   let rows: PushSubscriptionRow[];
   try {
@@ -80,9 +84,9 @@ export async function sendPushToUsers(pool: Pool, userIds: string[], notificatio
   } catch (err) {
     // The migration may not have been applied yet; never fail the user's action for this.
     logger.warn('push subscriptions unavailable', { error: (err as Error).message });
-    return;
+    return 0;
   }
-  if (rows.length === 0) return;
+  if (rows.length === 0) return 0;
 
   const payload = JSON.stringify({
     title: notification.title,
@@ -93,12 +97,14 @@ export async function sendPushToUsers(pool: Pool, userIds: string[], notificatio
   });
 
   const stale: string[] = [];
+  let delivered = 0;
   await Promise.allSettled(rows.map(async (row) => {
     try {
       await api.sendNotification(
         { endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } },
         payload,
       );
+      delivered += 1;
     } catch (err) {
       const status = (err as { statusCode?: number }).statusCode;
       if (status === 404 || status === 410) stale.push(row.endpoint);
@@ -109,4 +115,5 @@ export async function sendPushToUsers(pool: Pool, userIds: string[], notificatio
   if (stale.length > 0) {
     await pool.query('DELETE FROM push_subscriptions WHERE endpoint = ANY($1::text[])', [stale]).catch(() => {});
   }
+  return delivered;
 }

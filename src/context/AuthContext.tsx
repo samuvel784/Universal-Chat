@@ -76,6 +76,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
+    // Drop this device's push subscription before the token is cleared so a
+    // signed-out (or shared) device stops receiving the account's notifications.
+    try { const { detachPushSubscription } = await import('../lib/push'); await detachPushSubscription(); } catch { /* ignore */ }
     try { await api.auth.logout(); } catch { /* ignore */ }
     clearToken();
     useSafetyStore.getState().reset();

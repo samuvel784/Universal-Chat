@@ -320,16 +320,13 @@ const ChatPage: React.FC = () => {
       return;
     }
 
-    // Unread counters (the server only notifies accepted friends and skips blocked/muted recipients).
-    if (isAuthenticated && authUser) {
-      const peerId = activeConversation
-        ? activeConversation.split('_').find((id) => id !== identity.id) ?? null
-        : null;
-      const recipientIds = peerId
-        ? [peerId]
-        : onlineUsers.filter((u) => u.id !== identity.id).map((u) => u.id);
-      if (recipientIds.length > 0) {
-        api.notifications.sendMessage(recipientIds).catch((err) => console.error('Failed to send notification:', err));
+    // Unread counters and push are for direct messages only. #general is a shared
+    // friends-only room, so treating it as a DM would inflate every friend's unread
+    // badge and deep-link them into a conversation that does not exist.
+    if (isAuthenticated && authUser && activeConversation) {
+      const peerId = activeConversation.split('_').find((id) => id !== identity.id) ?? null;
+      if (peerId) {
+        api.notifications.sendMessage([peerId]).catch((err) => console.error('Failed to send notification:', err));
       }
     }
   };

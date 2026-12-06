@@ -28,6 +28,7 @@ import { PolicyService, parsePolicyMode, type PolicyMode } from './services/poli
 import { RelationshipService } from './services/relationships.js';
 import { ReportService } from './services/reports.js';
 import { SupportService } from './services/support.js';
+import { isPushConfigured } from './services/push.js';
 import { SystemService } from './services/system.js';
 
 export interface AppRepositories {
@@ -106,7 +107,8 @@ export function createApp(opts: AppOptions): express.Express {
   const authed: RequestHandler[] = [requireAuth, activeGate];
   const chat: RequestHandler[] = [...authed, createPolicyGate(policy)];
 
-  app.get('/api/health', (_req, res) => { res.json({ status: 'ok', timestamp: new Date().toISOString() }); });
+  // `push` only reports whether VAPID keys are present; it never exposes them.
+  app.get('/api/health', (_req, res) => { res.json({ status: 'ok', timestamp: new Date().toISOString(), push: isPushConfigured() }); });
 
   app.use('/api/auth', createAuthRouter(ctx, opts.moderation));
   app.use('/api/system', ...authed, createSystemRouter(ctx));

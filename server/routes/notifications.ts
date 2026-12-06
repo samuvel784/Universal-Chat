@@ -197,14 +197,14 @@ export function createNotificationsRouter(c: RouteContext): Router {
       res.status(503).json({ error: 'Push notifications are not configured on the server yet.', code: 'PUSH_NOT_CONFIGURED' });
       return;
     }
-    await sendPushToUsers(c.pool, [req.user!.userId], {
+    const delivered = await sendPushToUsers(c.pool, [req.user!.userId], {
       title: 'Notifications are working',
       body: 'This is a test notification from Universal Chat Area.',
       url: '/settings/notifications',
       tag: 'push-test',
       kind: 'system',
     });
-    res.json({ success: true });
+    res.json({ success: true, delivered });
   }));
 
   return r;
