@@ -58,9 +58,9 @@ export default function ProfilePage() {
     try {
       await api.users.updateProfile({
         display_name: displayName.trim(),
-        bio: bio.trim() || undefined,
-        custom_status: customStatus.trim() || undefined,
-        avatar_url: avatarUrl || undefined,
+        bio: bio.trim(),
+        custom_status: customStatus.trim(),
+        avatar_url: avatarUrl,
       });
       setSuccess(true);
       await refresh();
