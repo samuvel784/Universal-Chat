@@ -63,7 +63,12 @@ export default function NotificationsSection() {
       else toast.show('No subscribed device was found. Tap Enable notifications first, then try again.', 'error');
     } catch (err) {
       const code = (err as { code?: string }).code;
-      toast.show(code === 'PUSH_NOT_CONFIGURED' ? 'Push delivery is not configured on the server yet.' : 'Could not send the test notification.', 'error');
+      toast.show(
+        code === 'PUSH_NOT_CONFIGURED' ? 'Push delivery is not configured on the server yet.'
+          : code === 'PUSH_INVALID_CONFIG' ? 'The push keys on the server look invalid. Check VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY in Vercel.'
+            : 'Could not send the test notification.',
+        'error',
+      );
     } finally { setBusy(false); }
   };
 

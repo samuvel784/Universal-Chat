@@ -31,12 +31,21 @@ interface WebPushApi {
 
 let apiPromise: Promise<WebPushApi | null> | null = null;
 
+/** Trims whitespace and accidental quotes added when pasting into a dashboard. */
+function cleanEnv(value: string | undefined): string {
+  return (value || '').trim().replace(/^["']+|["']+$/g, '').trim();
+}
+
 function vapidKeys(): { publicKey: string; privateKey: string; subject: string } | null {
-  const publicKey = (process.env.VAPID_PUBLIC_KEY || '').trim();
-  const privateKey = (process.env.VAPID_PRIVATE_KEY || '').trim();
+  const publicKey = cleanEnv(process.env.VAPID_PUBLIC_KEY);
+  const privateKey = cleanEnv(process.env.VAPID_PRIVATE_KEY);
   if (!publicKey || !privateKey) return null;
-  const subject = (process.env.VAPID_SUBJECT || 'https://universal-chat-area.vercel.app').trim();
-  return { publicKey, privateKey, subject: subject.includes(':') ? subject : `mailto:${subject}` };
+  const rawSubject = cleanEnv(process.env.VAPID_SUBJECT) || 'https://universal-chat-area.vercel.app';
+  // web-push accepts a https URL or a mailto: address; anything else is a paste error.
+  const subject = /^(https?:\/\/|mailto:)/i.test(rawSubject)
+    ? rawSubject
+    : rawSubject.includes('@') ? `mailto:${rawSubject}` : 'https://universal-chat-area.vercel.app';
+  return { publicKey, privateKey, subject };
 }
 
 export function isPushConfigured(): boolean {
@@ -45,6 +54,11 @@ export function isPushConfigured(): boolean {
 
 export function pushPublicKey(): string {
   return vapidKeys()?.publicKey ?? '';
+}
+
+/** True only when web-push accepts the configured key pair. Used by the test button. */
+export async function pushConfigValid(): Promise<boolean> {
+  return (await getApi()) !== null;
 }
 
 async function getApi(): Promise<WebPushApi | null> {

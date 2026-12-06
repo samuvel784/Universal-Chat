@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { asyncHandler, badRequest } from '../lib/errors.js';
 import { bodyObject, isUuid, optString, reqUuid } from '../lib/validate.js';
 import { withTransaction } from '../repositories/pg/helpers.js';
-import { isPushConfigured, pushPublicKey, sendPushToUsers } from '../services/push.js';
+import { isPushConfigured, pushConfigValid, pushPublicKey, sendPushToUsers } from '../services/push.js';
 import type { RouteContext } from './context.js';
 
 const MAX_RECIPIENTS = 200;
@@ -195,6 +195,10 @@ export function createNotificationsRouter(c: RouteContext): Router {
   r.post('/test', c.limiters.react, asyncHandler(async (req, res) => {
     if (!isPushConfigured()) {
       res.status(503).json({ error: 'Push notifications are not configured on the server yet.', code: 'PUSH_NOT_CONFIGURED' });
+      return;
+    }
+    if (!(await pushConfigValid())) {
+      res.status(503).json({ error: 'The push keys on the server are invalid.', code: 'PUSH_INVALID_CONFIG' });
       return;
     }
     const delivered = await sendPushToUsers(c.pool, [req.user!.userId], {
