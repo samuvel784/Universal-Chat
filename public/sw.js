@@ -1,7 +1,9 @@
-const CACHE_NAME = 'universal-chat-v3';
+const CACHE_NAME = 'universal-chat-v4';
 const STATIC_ASSETS = [
   '/favicon.svg',
   '/manifest.json',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
 ];
 
 self.addEventListener('install', (event) => {

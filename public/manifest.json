@@ -1,16 +1,24 @@
 {
   "name": "Universal Chat Area",
   "short_name": "Universal Chat",
-  "description": "A privacy-focused realtime community chat platform.",
-  "start_url": "/",
+  "description": "A friends-only, privacy-focused chat area with daily resets.",
+  "start_url": "/chat",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#0f172a",
   "theme_color": "#7C3AED",
   "icons": [
     {
-      "src": "/favicon.svg",
-      "sizes": "48x48",
-      "type": "image/svg+xml"
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "/icons/icon-192.svg",
