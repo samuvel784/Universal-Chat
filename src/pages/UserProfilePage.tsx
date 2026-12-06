@@ -6,6 +6,7 @@ import { api, type UserProfileData } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useUserSafety } from '../components/safety/useUserSafety';
 import { useToast } from '../components/ui/toast-context';
+import Avatar from '../components/ui/Avatar';
 
 export default function UserProfilePage() {
   const { userId } = useParams<{ userId: string }>();
@@ -122,11 +123,10 @@ export default function UserProfilePage() {
           </div>
 
           <div className="flex flex-col items-center text-center mb-6">
-            <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white text-2xl font-bold shadow-lg mb-4">
-              {profile.display_name?.charAt(0).toUpperCase()}
-            </div>
+            <Avatar name={profile.display_name} url={profile.avatar_url} color="#6366f1" size={80} className="rounded-2xl shadow-lg mb-4" />
             <h2 className="text-lg font-bold text-white">{profile.display_name}</h2>
             {profile.custom_status && <p className="text-sm text-gray-400 mt-1">{profile.custom_status}</p>}
+            {profile.status === 'online' && <span className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-400"><span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />Online</span>}
           </div>
 
           {!!profile.bio && (

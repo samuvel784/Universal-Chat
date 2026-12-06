@@ -62,6 +62,21 @@ Backend:
 | `ADMIN_EMAILS` | Comma-separated verified Google e-mail addresses allowed to use `/api/admin`. Unset = nobody is an admin. |
 | `POLICY_ENFORCEMENT` | `auto` (default): the server blocks chat until the current policy version is accepted as soon as the acceptance table exists. `strict`: always enforce, even if the table is missing. `disabled`: never enforce (operator override, logged). |
 | `DB_AUTO_MIGRATE` | `true` re-enables the legacy schema bootstrap on server start. Off by default. |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Web Push keys. Generate once with `npx web-push generate-vapid-keys`. Without them, in-app notifications still work but the installed app cannot receive push messages while closed. |
+| `VAPID_SUBJECT` | A URL or `mailto:` address that identifies the push sender (for example `https://universal-chat-area.vercel.app`). |
+
+### Notifications
+
+Notifications use the free stack only: the in-app feed is polled from `/api/notifications`, and Web Push goes straight from the API to the browser. There is no paid realtime or push service.
+
+- Chat notifications fire for new direct messages and friend requests.
+- Administrators can send **updates**, **important notices** and **security notices** from **Admin → Notifications**.
+- Push messages are handled by `public/sw.js`, so they arrive when the site is installed as an app and closed. On iOS, the app must be added to the Home Screen (iOS 16.4+) before push works.
+- Apply `supabase/migrations/20261203000000_notifications_presence.sql`, then add the VAPID variables to Vercel. Users enable notifications in **Settings → Notifications**.
+
+### Presence
+
+A visible tab sends a heartbeat every 30 seconds. Friends appear online only while that heartbeat is under two minutes old. Closing the site sends a best-effort offline call, and switching tabs away stops the heartbeat, so people drop offline without waiting. **Settings → Privacy → Online status** lets anyone appear offline on every device; the server enforces this.
 
 ### Scripts
 
@@ -87,6 +102,7 @@ Frontend tests run anywhere. API tests that touch a database run only when `TEST
    - `CORS_ORIGIN` — your production origin (comma-separated if needed).
    - `ADMIN_EMAILS` — comma-separated Google e-mail addresses for `/api/admin`. Empty means nobody can administer the site.
    - `POLICY_ENFORCEMENT=auto` and `DB_AUTO_MIGRATE=false`.
+   - `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` — optional but required for push notifications while the installed app is closed.
 2. Add the production origin to the Google OAuth client's authorised JavaScript origins.
 3. Rotate the Supabase database password if it has ever appeared in a chat, log or screenshot, then update `DATABASE_URL` in Vercel.
 4. Work through [LEGAL_REVIEW_CHECKLIST.md](LEGAL_REVIEW_CHECKLIST.md) and replace the draft policies if a lawyer requires changes. Bump both policy versions together.

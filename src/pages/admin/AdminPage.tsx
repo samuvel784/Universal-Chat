@@ -1,5 +1,5 @@
 import { Navigate, NavLink, useParams } from 'react-router-dom';
-import { Activity, Flag, LayoutDashboard, LifeBuoy, ShieldOff, Users } from 'lucide-react';
+import { Activity, Flag, LayoutDashboard, LifeBuoy, Megaphone, ShieldOff, Users } from 'lucide-react';
 import PageShell from '../../components/layout/PageShell';
 import { useAuth } from '../../context/AuthContext';
 import { EmptyState, LoadingState } from '../../components/ui/StateViews';
@@ -9,12 +9,14 @@ import UsersPanel from './UsersPanel';
 import ReportsPanel from './ReportsPanel';
 import SupportPanel from './SupportPanel';
 import ActivityPanel from './ActivityPanel';
+import AnnouncementsPanel from './AnnouncementsPanel';
 
 const SECTIONS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'users', label: 'Users', icon: Users },
   { id: 'reports', label: 'Reports', icon: Flag },
   { id: 'support', label: 'Support', icon: LifeBuoy },
+  { id: 'announcements', label: 'Notifications', icon: Megaphone },
   { id: 'activity', label: 'Moderation history', icon: Activity },
 ] as const;
 
@@ -56,6 +58,7 @@ export default function AdminPage() {
       {current === 'users' && <UsersPanel />}
       {current === 'reports' && <ReportsPanel />}
       {current === 'support' && <SupportPanel />}
+      {current === 'announcements' && <AnnouncementsPanel />}
       {current === 'activity' && <ActivityPanel />}
     </PageShell>
   );

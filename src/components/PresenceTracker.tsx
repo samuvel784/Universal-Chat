@@ -6,9 +6,11 @@ import { api } from '../lib/api';
 /**
  * Online list without a paid realtime service.
  *
- * The server marks an account online when it signs in and offline when it signs out.
- * We poll the friend list while the tab is visible and derive the online section from
- * that. This is deliberately friends-only: you never see strangers in the sidebar.
+ * A visible tab sends a heartbeat; friends are then shown as online only while
+ * their heartbeat is recent. A hidden tab stops sending heartbeats, and closing
+ * the site sends a best-effort "offline" call so friends do not wait two minutes
+ * to see the change. People can hide their online status in Settings → Privacy;
+ * the server enforces that for every device.
  */
 export default function PresenceTracker() {
   const { isAuthenticated } = useAuth();
@@ -25,7 +27,7 @@ export default function PresenceTracker() {
 
     const load = async () => {
       try {
-        await api.presence.heartbeat();
+        if (document.visibilityState === 'visible') await api.presence.heartbeat();
         const res = await api.friends.list();
         if (cancelled) return;
         const friends = Array.isArray(res.friends) ? res.friends as Record<string, unknown>[] : [];
@@ -36,6 +38,7 @@ export default function PresenceTracker() {
               id: f.id as string,
               name: f.display_name as string,
               avatarColor: '#6366F1',
+              avatarUrl: (f.avatar_url as string) || undefined,
               status: 'online',
               lastActive: Date.now(),
             })),
@@ -43,22 +46,29 @@ export default function PresenceTracker() {
       } catch {
         // A failed presence refresh must never break chat.
       }
-      if (!cancelled) timer = setTimeout(load, document.visibilityState === 'hidden' ? 120000 : 30000);
+      if (!cancelled && document.visibilityState === 'visible') timer = setTimeout(load, 30000);
     };
 
-    timer = setTimeout(load, 0);
+    if (document.visibilityState === 'visible') timer = setTimeout(load, 0);
 
     const onVisibility = () => {
-      if (document.visibilityState !== 'visible') return;
+      if (document.visibilityState !== 'visible') {
+        if (timer) clearTimeout(timer);
+        timer = undefined;
+        return;
+      }
       if (timer) clearTimeout(timer);
       void load();
     };
+    const onPageHide = () => { void api.presence.offline().catch(() => {}); };
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onPageHide);
 
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
     };
   }, [isAuthenticated, setOnlineUsers]);
 

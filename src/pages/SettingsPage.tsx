@@ -1,5 +1,5 @@
 import { Link, Navigate, NavLink, useNavigate, useParams } from 'react-router-dom';
-import { Ban, BellOff, Flag, LifeBuoy, LogOut, Shield, SlidersHorizontal, User } from 'lucide-react';
+import { Ban, Bell, BellOff, Flag, LifeBuoy, LogOut, Shield, SlidersHorizontal, User } from 'lucide-react';
 import PageShell from '../components/layout/PageShell';
 import { useAuth } from '../context/AuthContext';
 import { useChatStore } from '../store/useChatStore';
@@ -7,11 +7,13 @@ import { useSettings } from '../lib/settings';
 import { cn } from '../lib/utils';
 import { button, ui } from '../lib/ui';
 import PrivacySection from './settings/PrivacySection';
+import NotificationsSection from './settings/NotificationsSection';
 import { BlockedSection, MutedSection } from './settings/RelationshipSections';
 import ReportsSection from './settings/ReportsSection';
 
 const SECTIONS = [
   { id: 'general', label: 'General', icon: SlidersHorizontal },
+  { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'privacy', label: 'Privacy', icon: Shield },
   { id: 'blocked', label: 'Blocked users', icon: Ban },
   { id: 'muted', label: 'Muted users', icon: BellOff },
@@ -99,6 +101,7 @@ export default function SettingsPage() {
         <div className="min-w-0">
           <h2 className={`mb-4 text-xl font-bold ${ui.heading}`}>{SECTIONS.find((s) => s.id === current)?.label}</h2>
           {current === 'general' && <GeneralSection />}
+          {current === 'notifications' && <NotificationsSection />}
           {current === 'privacy' && <PrivacySection />}
           {current === 'blocked' && <BlockedSection />}
           {current === 'muted' && <MutedSection />}

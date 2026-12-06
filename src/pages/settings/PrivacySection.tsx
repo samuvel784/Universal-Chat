@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Database, Eraser } from 'lucide-react';
+import { Database, Eraser, Eye, EyeOff } from 'lucide-react';
 import { api } from '../../lib/api';
+import { useAuth } from '../../context/AuthContext';
 import { clearChatCache } from '../../lib/chatCache';
 import { formatDateTime } from '../../lib/format';
 import { POLICIES } from '../../content/policies';
@@ -13,9 +14,12 @@ import { button, ui } from '../../lib/ui';
 
 export default function PrivacySection() {
   const toast = useToast();
+  const { user, refresh } = useAuth();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [status, setStatus] = useState<CleanupStatus | null>(null);
   const [statusError, setStatusError] = useState(false);
+  const [privacyBusy, setPrivacyBusy] = useState(false);
+  const hidden = user?.hide_online_status === true;
 
   useEffect(() => {
     let cancelled = false;
@@ -34,8 +38,36 @@ export default function PrivacySection() {
     );
   };
 
+  const toggleOnline = async () => {
+    setPrivacyBusy(true);
+    try {
+      await api.users.updatePreferences({ hideOnlineStatus: !hidden });
+      await refresh();
+      toast.show(hidden ? 'Your online status is visible to friends again.' : 'You now appear offline to everyone.', 'success');
+    } catch {
+      toast.show('Could not update your online status. Please try again.', 'error');
+    } finally { setPrivacyBusy(false); }
+  };
+
   return (
     <div className="space-y-6">
+      <section className={`${ui.card} p-5`} aria-labelledby="online-h">
+        <div className="flex items-start gap-3">
+          {hidden ? <EyeOff size={20} className="mt-0.5 shrink-0 text-indigo-500" aria-hidden="true" /> : <Eye size={20} className="mt-0.5 shrink-0 text-indigo-500" aria-hidden="true" />}
+          <div className="min-w-0 flex-1">
+            <h2 id="online-h" className={`font-bold ${ui.heading}`}>Online status</h2>
+            <p className={`mt-1 text-sm ${ui.muted}`}>
+              Friends can normally see when you are online. Hide this if you prefer to appear offline — you can still send and receive messages, and friends simply see you as offline. The choice applies on every device.
+            </p>
+            <label className="mt-4 flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-gray-200 px-4 py-3 dark:border-white/10">
+              <span className="text-sm font-semibold">{hidden ? 'You appear offline' : 'You appear online'}</span>
+              <input type="checkbox" role="switch" checked={!hidden} disabled={privacyBusy} onChange={() => void toggleOnline()} className="h-5 w-5 accent-indigo-600" aria-label="Show my online status to friends" />
+            </label>
+            {hidden && <p className={`mt-2 text-xs ${ui.hint}`}>Your name, profile and messages are unchanged. Only the online indicator is hidden.</p>}
+          </div>
+        </div>
+      </section>
+
       <section className={`${ui.card} p-5`} aria-labelledby="cache-h">
         <div className="flex items-start gap-3">
           <Eraser size={20} className="mt-0.5 shrink-0 text-indigo-500" aria-hidden="true" />

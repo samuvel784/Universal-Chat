@@ -4,12 +4,14 @@ export interface Identity {
   id: string;
   name: string;
   avatarColor: string;
+  avatarUrl?: string;
 }
 
 export interface OnlineUser {
   id: string;
   name: string;
   avatarColor: string;
+  avatarUrl?: string;
   status?: string;
   lastActive?: number;
 }
@@ -19,6 +21,7 @@ export interface Message {
   senderId: string;
   senderName: string;
   senderAvatarColor: string;
+  senderAvatarUrl?: string;
   text: string;
   createdAt: number;
   status: MessageStatus;

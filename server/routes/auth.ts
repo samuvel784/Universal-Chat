@@ -20,7 +20,7 @@ async function activeSuspension(moderation: ModerationRepository, userId: string
 const suspendedError = (until: string | null) => new ApiError(403, 'ACCOUNT_SUSPENDED', 'This account is suspended.', { until });
 
 const USER_COLUMNS = `id, google_id, email, display_name, avatar_url, COALESCE(avatar_color, '#6366F1') AS avatar_color,
-  bio, custom_status, status, unique_id, last_profile_edit, created_at`;
+  bio, custom_status, status, unique_id, last_profile_edit, created_at, hide_online_status`;
 
 export function createAuthRouter(c: RouteContext, moderation: ModerationRepository): Router {
   const r = Router();
@@ -55,8 +55,14 @@ export function createAuthRouter(c: RouteContext, moderation: ModerationReposito
     const suspension = await activeSuspension(moderation, user.id);
     if (suspension) throw suspendedError(suspension.until);
 
-    await c.pool.query("UPDATE users SET status = 'online', last_active_at = NOW() WHERE id = $1", [user.id]);
-    user.status = 'online';
+    await c.pool.query(
+      `UPDATE users
+          SET status = CASE WHEN hide_online_status THEN 'offline' ELSE 'online' END,
+              last_active_at = NOW()
+        WHERE id = $1`,
+      [user.id],
+    );
+    user.status = user.hide_online_status ? 'offline' : 'online';
     if (user.unique_id == null) {
       let assigned: number | null = null;
       if (c.isAdminEmail(user.email)) {

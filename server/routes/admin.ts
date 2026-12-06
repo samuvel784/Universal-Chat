@@ -1,6 +1,7 @@
 import { Router } from 'express';
-import { asyncHandler, notFound } from '../lib/errors.js';
-import { isUuid } from '../lib/validate.js';
+import { asyncHandler, badRequest, notFound } from '../lib/errors.js';
+import { bodyObject, isUuid, optString } from '../lib/validate.js';
+import { notifyUsers } from '../services/notify.js';
 import type { RouteContext } from './context.js';
 
 const id = (v: string, what: string) => {
@@ -54,5 +55,24 @@ export function createAdminRouter(c: RouteContext): Router {
   }));
 
   r.get('/moderation-actions', asyncHandler(async (req, res) => { res.json(await c.admin.listActions(req.query)); }));
+
+  /**
+   * Send a product update / important notice to every account. It lands in the
+   * in-app notification centre and, when configured, as a Web Push message.
+   */
+  r.post('/announcements', asyncHandler(async (req, res) => {
+    const body = bodyObject(req.body);
+    const title = optString(body.title, 'title', { max: 160 });
+    if (!title) throw badRequest('title is required', 'VALIDATION_ERROR', { field: 'title' });
+    const message = optString(body.body, 'body', { max: 1000 }) ?? '';
+    const url = optString(body.url, 'url', { max: 500 });
+    if (url && !url.startsWith('/')) throw badRequest('url must be an in-app path', 'VALIDATION_ERROR', { field: 'url' });
+    const kind = body.kind === 'important' || body.kind === 'security' || body.kind === 'update' ? body.kind : 'update';
+
+    const { rows } = await c.pool.query<{ id: string }>('SELECT id FROM users');
+    await notifyUsers(c.pool, rows.map((u) => u.id), { kind, title, body: message, url: url ?? '/settings/notifications' });
+    res.status(201).json({ success: true, recipients: rows.length });
+  }));
+
   return r;
 }

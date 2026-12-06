@@ -12,8 +12,6 @@ import { useToast } from '../components/ui/toast-context';
 import { cn } from '../lib/utils';
 import { button, ui } from '../lib/ui';
 
-const OPEN: TicketStatus[] = ['pending', 'under_review', 'in_progress'];
-
 export function StatusBadge({ status }: { status: TicketStatus }) {
   const tone = status === 'resolved' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200'
     : status === 'closed' ? 'bg-gray-200 text-gray-700 dark:bg-white/10 dark:text-gray-300'
@@ -23,12 +21,18 @@ export function StatusBadge({ status }: { status: TicketStatus }) {
 
 const categoryLabel = (v: string) => TICKET_CATEGORIES.find((c) => c.value === v)?.label ?? v;
 
+const PORTFOLIO_URL = 'https://portfolio-beta-sam.vercel.app';
+
 function TicketList() {
   const fn = useCallback(async () => (await api.support.list()).tickets, []);
   const { state, reload } = useLoad(fn);
   return (
     <>
-      <p className={`mb-4 text-sm ${ui.muted}`}>Tell us about login trouble, messaging or friend-request problems, privacy questions, safety concerns or bugs. Our team replies here, and you can follow every ticket’s status.</p>
+      <p className={`mb-2 text-sm ${ui.muted}`}>Report a problem, a safety concern or a bug. Your submission is saved for the owner to review, and you can follow its status here.</p>
+      <p className={`mb-4 text-sm ${ui.muted}`}>
+        For a direct reply, use the contact form on my portfolio:{' '}
+        <a href={PORTFOLIO_URL} target="_blank" rel="noopener noreferrer" className="font-semibold text-indigo-600 underline dark:text-indigo-300">{PORTFOLIO_URL.replace('https://', '')}</a>.
+      </p>
       {state.kind === 'loading' && <LoadingState />}
       {state.kind === 'unavailable' && <UnavailableState feature="The Support Center" />}
       {state.kind === 'error' && <ErrorState message="We couldn’t load your tickets." onRetry={reload} />}
@@ -110,7 +114,7 @@ function NewTicket() {
       {formError && <p role="alert" className={ui.error}>{formError}</p>}
       <div className="flex justify-end gap-3">
         <Link to="/support" className={button('secondary')}>Cancel</Link>
-        <button type="submit" className={button('primary')} disabled={busy}>{busy ? 'Submitting…' : 'Submit ticket'}</button>
+        <button type="submit" className={button('primary')} disabled={busy}>{busy ? 'Submitting…' : 'Submit report'}</button>
       </div>
     </form>
   );
@@ -119,25 +123,13 @@ function NewTicket() {
 function TicketDetail({ id }: { id: string }) {
   const fn = useCallback(() => api.support.get(id), [id]);
   const { state, reload } = useLoad(fn);
-  const [reply, setReply] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
 
   if (state.kind === 'loading') return <LoadingState />;
   if (state.kind === 'unavailable') return <UnavailableState feature="The Support Center" />;
-  if (state.kind === 'error') return state.notFound ? <EmptyState title="Ticket not found">It may not exist, or it isn’t yours.</EmptyState> : <ErrorState message="We couldn’t load this ticket." onRetry={reload} />;
+  if (state.kind === 'error') return state.notFound ? <EmptyState title="Submission not found">It may not exist, or it isn’t yours.</EmptyState> : <ErrorState message="We couldn’t load this submission." onRetry={reload} />;
 
   const { ticket, messages } = state.data as { ticket: Ticket; messages: TicketMessage[] };
-  const isOpen = OPEN.includes(ticket.status);
-
-  const send = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!reply.trim()) return;
-    setBusy(true); setError('');
-    try { await api.support.reply(ticket.id, reply.trim()); setReply(''); await reload(); }
-    catch (err) { setError((err as { error?: string }).error || 'We couldn’t send your reply.'); }
-    finally { setBusy(false); }
-  };
+  const ownerNotes = messages.filter((m) => m.authorRole === 'admin');
 
   return (
     <div className="space-y-4">
@@ -159,27 +151,30 @@ function TicketDetail({ id }: { id: string }) {
         )}
       </section>
 
-      <section aria-labelledby="conv-h" className="space-y-3">
-        <h2 id="conv-h" className="sr-only">Conversation</h2>
-        {messages.length === 0 && <p className={`text-sm ${ui.hint}`}>No replies yet. We’ll respond here.</p>}
-        {messages.map((m) => (
-          <div key={m.id} className={cn('max-w-[90%] rounded-2xl px-4 py-3 text-sm', m.authorRole === 'admin' ? 'bg-indigo-50 text-indigo-950 dark:bg-indigo-500/15 dark:text-indigo-50' : 'ml-auto bg-gray-100 text-gray-900 dark:bg-white/10 dark:text-gray-100')}>
-            <p className="mb-1 text-xs font-semibold opacity-70">{m.authorRole === 'admin' ? 'Support team' : 'You'} · {formatDateTime(m.createdAt)}</p>
-            <p className="whitespace-pre-wrap break-words">{m.body}</p>
-          </div>
-        ))}
+      {ownerNotes.length > 0 && (
+        <section aria-labelledby="notes-h" className={`${ui.card} space-y-3 p-4`}>
+          <h2 id="notes-h" className={`text-sm font-bold ${ui.heading}`}>Owner notes</h2>
+          {ownerNotes.map((m) => (
+            <div key={m.id} className="rounded-xl bg-indigo-50 px-4 py-3 text-sm text-indigo-950 dark:bg-indigo-500/15 dark:text-indigo-50">
+              <p className="mb-1 text-xs font-semibold opacity-70">{formatDateTime(m.createdAt)}</p>
+              <p className="whitespace-pre-wrap break-words">{m.body}</p>
+            </div>
+          ))}
+        </section>
+      )}
+
+      <section className={`${ui.card} p-5`} aria-labelledby="contact-h">
+        <h2 id="contact-h" className={`font-bold ${ui.heading}`}>Need a reply?</h2>
+        <p className={`mt-1 text-sm ${ui.muted}`}>This page records your submission; it does not have a live reply inbox. To contact the owner directly, use the portfolio contact form.</p>
+        <a href={PORTFOLIO_URL} target="_blank" rel="noopener noreferrer" className={button('primary', 'mt-4 inline-flex')}>
+          Open the portfolio contact form
+        </a>
+        <p className={`mt-3 text-xs ${ui.hint}`}>If you are in danger, contact your local emergency services first.</p>
       </section>
 
-      {isOpen ? (
-        <form onSubmit={send} className={`${ui.card} space-y-3 p-4`}>
-          <label htmlFor="t-reply" className={ui.label}>Reply</label>
-          <textarea id="t-reply" name="reply" rows={3} maxLength={2000} autoComplete="off" value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Add more details…" className={ui.input} />
-          {error && <p role="alert" className={ui.error}>{error}</p>}
-          <div className="flex justify-end"><button type="submit" className={button('primary')} disabled={busy || !reply.trim()}>{busy ? 'Sending…' : 'Send reply'}</button></div>
-        </form>
-      ) : (
-        <p className={`text-sm ${ui.muted}`}>This ticket is {TICKET_STATUS_LABELS[ticket.status].toLowerCase()}. <Link to="/support/new" className="font-semibold text-indigo-600 underline dark:text-indigo-300">Open a new ticket</Link> if you still need help.</p>
-      )}
+      <p className={`text-sm ${ui.muted}`}>
+        Need to report something else? <Link to="/support/new" className="font-semibold text-indigo-600 underline dark:text-indigo-300">Submit another report</Link>.
+      </p>
     </div>
   );
 }
@@ -190,7 +185,7 @@ export default function SupportPage() {
   if (isLoading) return <LoadingState />;
   if (!isAuthenticated) return <Navigate to="/auth" replace />;
   const isNew = ticketId === 'new';
-  const title = isNew ? 'New support ticket' : ticketId ? 'Support ticket' : 'Support Center';
+  const title = isNew ? 'New report' : ticketId ? 'Report submission' : 'Reports & Support';
 
   return (
     <PageShell

@@ -12,6 +12,10 @@ import ReportsSection from '../../src/pages/settings/ReportsSection';
 import { useSafetyStore } from '../../src/store/useSafetyStore';
 import { mockApi, unavailable } from './helpers';
 
+vi.mock('../../src/context/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'u1', hide_online_status: false }, refresh: async () => {} }),
+}));
+
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); useSafetyStore.getState().reset(); });
 beforeEach(async () => { await db.messages.clear(); localStorage.clear(); });
 

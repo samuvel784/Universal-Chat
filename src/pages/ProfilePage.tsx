@@ -6,6 +6,8 @@ import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import { useChatStore } from '../store/useChatStore';
 import { cn } from '../lib/utils';
+import Avatar from '../components/ui/Avatar';
+import { randomAvatar } from '../lib/avatar';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import { clearChatCache } from '../lib/chatCache';
 import { useSafetyStore } from '../store/useSafetyStore';
@@ -69,7 +71,7 @@ export default function ProfilePage() {
       if (err?.status === 429) {
         const nextEditAt = err?.nextEditAt;
         const d = nextEditAt ? new Date(nextEditAt) : null;
-        setError(d && !Number.isNaN(d.getTime()) ? `Cooldown active. Next edit allowed on ${d.toLocaleDateString()}` : 'Cooldown active. Please try again later.');
+        setError(d && !Number.isNaN(d.getTime()) ? `Name/bio cooldown active until ${d.toLocaleDateString()}. Your avatar and status were not saved either — remove name/bio changes and save again.` : 'Name/bio cooldown active. Your avatar can still be changed on its own.');
         setEditStatus({ canEdit: false, nextEditAt: nextEditAt ?? null });
       } else {
         setError(err?.error || 'Failed to save profile');
@@ -80,8 +82,9 @@ export default function ProfilePage() {
   };
 
   const handleRandomAvatar = () => {
-    const seed = Math.random().toString(36).substring(2, 10);
-    setAvatarUrl(`https://api.dicebear.com/7.x/avataaars/svg?seed=${seed}`);
+    setAvatarUrl(randomAvatar());
+    setSuccess(false);
+    setError('');
   };
 
   const handleRemoveAvatar = () => {
@@ -105,7 +108,14 @@ export default function ProfilePage() {
     return `${days}d`;
   };
 
-  if (isLoading || !user) return null;
+  if (isLoading || !user) {
+    return (
+      <div className="min-h-screen bg-[#050816] flex items-center justify-center gap-2 text-gray-400">
+        <div className="h-5 w-5 animate-spin rounded-full border-2 border-indigo-500 border-t-transparent" aria-hidden="true" />
+        <span className="text-sm">Loading profile…</span>
+      </div>
+    );
+  }
 
   const cooldownStr = editStatus && !editStatus.canEdit && editStatus.nextEditAt ? formatCooldown(editStatus.nextEditAt) : null;
 
@@ -139,19 +149,7 @@ export default function ProfilePage() {
             <div>
               <label className="text-xs font-bold text-gray-400 uppercase tracking-wider block mb-2">Avatar</label>
               <div className="flex items-center gap-4">
-                <div className="relative w-14 h-14 shrink-0">
-                  <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white text-xl font-bold shadow-lg absolute inset-0">
-                    {displayName.charAt(0).toUpperCase()}
-                  </div>
-                  {avatarUrl && (
-                    <img
-                      src={avatarUrl}
-                      alt="Avatar"
-                      className="w-14 h-14 rounded-2xl object-cover shadow-lg absolute inset-0"
-                      onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                    />
-                  )}
-                </div>
+                <Avatar name={displayName || '?'} url={avatarUrl} color="#6366f1" size={56} className="rounded-2xl shadow-lg" />
                 <div className="flex flex-wrap gap-2">
                   <button
                     onClick={handleRandomAvatar}
@@ -159,7 +157,7 @@ export default function ProfilePage() {
                     className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-indigo-400 bg-indigo-500/10 rounded-xl hover:bg-indigo-500/20 transition-[color,background-color,border-color,box-shadow,transform,opacity]"
                   >
                     <Shuffle size={12} />
-                    Random
+                    Random avatar
                   </button>
                   <button
                     onClick={handleRemoveAvatar}
@@ -171,6 +169,15 @@ export default function ProfilePage() {
                   </button>
                 </div>
               </div>
+              <p className="mt-2 text-[11px] text-gray-500">Pick a random avatar or paste an https image URL below. Press Save Profile to apply it.</p>
+              <input
+                type="url"
+                value={avatarUrl.startsWith('data:') ? '' : avatarUrl}
+                onChange={(e) => setAvatarUrl(e.target.value)}
+                placeholder="https://example.com/avatar.png"
+                aria-label="Avatar image URL"
+                className="mt-2 w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-xs text-white placeholder-gray-500 outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
+              />
             </div>
 
             <div>
@@ -223,10 +230,10 @@ export default function ProfilePage() {
 
           <button
             onClick={handleSave}
-            disabled={saving || !!cooldownStr}
+            disabled={saving}
             className={cn(
               "mt-6 w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold transition-[color,background-color,border-color,box-shadow,transform,opacity]",
-              saving || cooldownStr
+              saving
                 ? "bg-gray-800 text-gray-500 cursor-not-allowed"
                 : "bg-gradient-to-br from-indigo-600 to-purple-600 text-white hover:from-indigo-700 hover:to-purple-700 shadow-lg shadow-indigo-500/20"
             )}
@@ -239,12 +246,12 @@ export default function ProfilePage() {
             {saving ? 'Saving…' : 'Save Profile'}
           </button>
 
-          <p className="mt-4 text-xs text-red-400 text-center">Note: You can edit your profile once every 3 months</p>
+          <p className="mt-4 text-xs text-gray-500 text-center">Your avatar and status can be updated at any time. Display name and bio can change once every 3 months.</p>
 
           {cooldownStr && (
             <div className="mt-2 flex items-center justify-center gap-2 text-xs text-amber-400">
               <Clock size={14} className="shrink-0" />
-              <span>You can edit again in {cooldownStr}</span>
+              <span>Name/bio changes are locked for {cooldownStr}. You can still change your avatar and status.</span>
             </div>
           )}
 

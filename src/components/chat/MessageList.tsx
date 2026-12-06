@@ -6,6 +6,7 @@ import type { Message, Identity } from '../../types';
 import { cn } from '../../lib/utils';
 import { renderMarkdown } from '../../lib/markdown';
 import UserProfilePopover from '../ui/UserProfilePopover';
+import Avatar from '../ui/Avatar';
 import { loadSettings, type ChatSettings } from '../../lib/settings';
 
 export type MessageUserAction = 'report' | 'block' | 'mute' | 'unmute';
@@ -220,10 +221,8 @@ const MessageBubble: React.FC<MessageBubbleProps> = React.memo(({
       onTouchEnd={handleTouchEnd}
     >
       {!isMe && showHeader && (
-        <UserProfilePopover user={{ id: message.senderId, name: message.senderName, avatarColor: message.senderAvatarColor }}>
-          <div className="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold shadow-sm shrink-0 mt-1 mr-2 cursor-pointer hover:ring-2 hover:ring-indigo-400 transition-[color,background-color,border-color,box-shadow,transform,opacity]" style={{ backgroundColor: message.senderAvatarColor }}>
-            {message.senderName.charAt(0).toUpperCase()}
-          </div>
+        <UserProfilePopover user={{ id: message.senderId, name: message.senderName, avatarColor: message.senderAvatarColor, avatarUrl: message.senderAvatarUrl }}>
+          <Avatar name={message.senderName} url={message.senderAvatarUrl} color={message.senderAvatarColor} size={32} className="mt-1 mr-2 cursor-pointer hover:ring-2 hover:ring-indigo-400 transition-[color,background-color,border-color,box-shadow,transform,opacity]" />
         </UserProfilePopover>
       )}
       {!isMe && !showHeader && <div className="w-8 shrink-0 mr-2" />}

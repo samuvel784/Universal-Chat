@@ -8,6 +8,7 @@ export function mapServerMessage(m: Record<string, unknown>, status: Message['st
     senderId: (m.sender_id as string) || (m.senderId as string),
     senderName: (m.sender_name as string) || (m.senderName as string) || 'User',
     senderAvatarColor: (m.sender_avatar_color as string) || (m.senderAvatarColor as string) || '#6366F1',
+    senderAvatarUrl: (m.sender_avatar_url as string) || (m.senderAvatarUrl as string) || undefined,
     text: String(m.text ?? ''),
     createdAt: Number(m.created_at) || Number(m.createdAt) || Date.now(),
     status,

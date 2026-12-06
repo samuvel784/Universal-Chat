@@ -6,9 +6,10 @@ import { useToast } from './toast-context';
 import { api } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { cn } from '../../lib/utils';
+import Avatar from './Avatar';
 
 interface UserProfilePopoverProps {
-  user: { id: string; name: string; avatarColor: string };
+  user: { id: string; name: string; avatarColor: string; avatarUrl?: string };
   children: React.ReactNode;
 }
 
@@ -98,9 +99,8 @@ export default function UserProfilePopover({ user, children }: UserProfilePopove
             onClick={(e) => e.stopPropagation()}
           >
             <div className="p-4 text-center">
-              <div className="w-14 h-14 rounded-2xl flex items-center justify-center text-white text-xl font-bold mx-auto mb-3 shadow-lg"
-                style={{ backgroundColor: user.avatarColor }}>
-                {user.name.charAt(0).toUpperCase()}
+              <div className="mx-auto mb-3 flex justify-center">
+                <Avatar name={user.name} url={user.avatarUrl} color={user.avatarColor} size={56} className="rounded-2xl shadow-lg" />
               </div>
               <h4 className="text-sm font-bold text-gray-900 dark:text-white">{user.name}</h4>
             </div>

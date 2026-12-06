@@ -16,6 +16,7 @@ interface AuthUser {
   unique_id: number | null;
   last_profile_edit: string;
   created_at: string;
+  hide_online_status?: boolean;
   /** UI hint only. Every admin API call is authorised again by the server. */
   isAdmin?: boolean;
 }

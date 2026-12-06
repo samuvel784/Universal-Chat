@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowLeft, Ban, Bell, BellOff, Flag, MessageSquare } from 'lucide-react';
 import { useChatStore } from '../store/useChatStore';
@@ -71,6 +71,7 @@ const ChatPage: React.FC = () => {
   const { user: authUser, isAuthenticated, isLoading: authLoading } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
@@ -80,7 +81,7 @@ const ChatPage: React.FC = () => {
 
   const identity = useMemo(() =>
     isAuthenticated && authUser
-      ? { id: authUser.id, name: authUser.display_name, avatarColor: authUser.avatar_color || '#6366F1' }
+      ? { id: authUser.id, name: authUser.display_name, avatarColor: authUser.avatar_color || '#6366F1', avatarUrl: authUser.avatar_url || undefined }
       : null,
     [isAuthenticated, authUser]
   );
@@ -100,7 +101,8 @@ const ChatPage: React.FC = () => {
   const [isConnected, setIsConnected] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [hasJoined, setHasJoined] = useState(false);
+  // Signed-in people land straight in the friends-only room; "Exit" still returns to the intro.
+  const [hasJoined, setHasJoined] = useState(true);
   const [openConversation, setActiveConversation] = useState<string | null>(null);
   // Blocking the person you are talking to closes that conversation (derived, so nothing needs to be reset in an effect).
   const openPeerId = useMemo(() => (openConversation && identity ? openConversation.split('_').find((id) => id !== identity.id) ?? null : null), [openConversation, identity]);
@@ -288,6 +290,7 @@ const ChatPage: React.FC = () => {
       senderId: identity.id,
       senderName: identity.name,
       senderAvatarColor: identity.avatarColor,
+      senderAvatarUrl: identity.avatarUrl,
       text: cleanedText,
       createdAt: Date.now(),
       status: 'sending',
@@ -377,6 +380,17 @@ const ChatPage: React.FC = () => {
     setReplyingTo(null);
   }, [identity]);
 
+  // Deep links from the notification centre: /chat?dm=<userId>&name=<displayName>
+  useEffect(() => {
+    const dm = searchParams.get('dm');
+    if (!dm || !identity) return;
+    setActiveConversation([identity.id, dm].sort().join('_'));
+    setDmPeerName(searchParams.get('name') || 'Direct message');
+    setReplyingTo(null);
+    // Consume the parameters so reloading or closing the conversation does not reopen it.
+    setSearchParams({}, { replace: true });
+  }, [searchParams, setSearchParams, identity]);
+
   const handleBackToGeneral = useCallback(() => {
     setActiveConversation(null);
     setDmPeerName(null);
@@ -426,6 +440,10 @@ const ChatPage: React.FC = () => {
 
   // Peer in the open conversation, derived from the sorted "<idA>_<idB>" conversation id.
   const dmPeerId = activeConversation ? openPeerId : null;
+  const dmPeer = useMemo(
+    () => (dmPeerId ? onlineUsers.find((u) => u.id === dmPeerId) ?? null : null),
+    [dmPeerId, onlineUsers],
+  );
   const peerSafety = useUserSafety({ userId: dmPeerId, userName: dmPeerName ?? 'this user' });
 
   const handleJoin = useCallback(() => {
@@ -488,7 +506,7 @@ const ChatPage: React.FC = () => {
                 <button type="button" onClick={handleBackToGeneral} className="p-2 -ml-1 rounded-lg hover:bg-white/20 transition-colors touch-manipulation" title="Back to General" aria-label="Back to General chat">
                   <ArrowLeft size={16} className="text-gray-500" aria-hidden="true" />
                 </button>
-                <Avatar name={dmPeerName} size={32} />
+                <Avatar name={dmPeerName} url={dmPeer?.avatarUrl} size={32} />
                 <div className="min-w-0 flex-1">
                   <h2 className="truncate text-sm font-bold text-gray-900 dark:text-white">{dmPeerName}</h2>
                   <p className="text-[11px] text-gray-500 dark:text-gray-400">Direct message{peerSafety.isMuted ? ' · notifications muted' : ''}</p>

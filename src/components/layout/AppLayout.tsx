@@ -9,6 +9,7 @@ import { api } from '../../lib/api';
 import FriendSearchModal from '../ui/FriendSearchModal';
 import FriendRequestList from '../ui/FriendRequestList';
 import Avatar from '../ui/Avatar';
+import NotificationCenter from '../ui/NotificationCenter';
 import { useUserSafety } from '../safety/useUserSafety';
 import { useBlockedIds } from '../../store/useSafetyStore';
 
@@ -83,13 +84,13 @@ const FriendRow: React.FC<FriendRowProps> = ({ friend, active, onStartDM, onSele
           aria-label={`Open conversation with ${name}${unread > 0 ? `, ${unread} unread` : ''}`}
         >
           <span className="relative shrink-0">
-            <Avatar name={name} color="#6366f1" size={36} />
-            <span className={cn("absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white dark:border-gray-900", unread > 0 ? "bg-red-500" : "bg-emerald-500")} aria-hidden="true" />
+            <Avatar name={name} url={friend.avatar_url as string | undefined} color="#6366f1" size={36} />
+            <span className={cn("absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white dark:border-gray-900", unread > 0 ? "bg-red-500" : friend.status === 'online' ? "bg-emerald-500" : "bg-gray-400")} aria-hidden="true" />
           </span>
           <span className="flex min-w-0 flex-1 flex-col items-start">
             <span className="w-full truncate text-sm font-medium text-gray-700 dark:text-gray-200">{name}</span>
-            <span className={cn("text-[11px] font-medium", unread > 0 ? "text-red-500" : "text-emerald-500")}>
-              {unread > 0 ? `${unread} unread` : String(friend.custom_status || 'Online')}
+            <span className={cn("text-[11px] font-medium", unread > 0 ? "text-red-500" : friend.status === 'online' ? "text-emerald-500" : "text-gray-400")}>
+              {unread > 0 ? `${unread} unread` : friend.status === 'online' ? String(friend.custom_status || 'Online') : 'Offline'}
               {safety.isMuted && <span className="ml-1 text-gray-400">· muted</span>}
             </span>
           </span>
@@ -244,10 +245,7 @@ const SidebarContent: React.FC<{ onClose?: () => void; activeConversation?: stri
                 aria-label={`View ${u.name}'s profile`}
               >
                 <div className="relative">
-                  <div className="w-9 h-9 rounded-full flex items-center justify-center text-white text-sm font-semibold shadow-sm group-hover:scale-105 transition-transform"
-                    style={{ backgroundColor: u.avatarColor }}>
-                    {u.name.charAt(0).toUpperCase()}
-                  </div>
+                  <Avatar name={u.name} url={u.avatarUrl} color={u.avatarColor} size={36} className="group-hover:scale-105 transition-transform" />
                   <motion.span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 border-2 border-white dark:border-gray-900 rounded-full"
                     animate={{ scale: [1, 1.2, 1] }}
                     transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }} />
@@ -303,12 +301,8 @@ const SidebarContent: React.FC<{ onClose?: () => void; activeConversation?: stri
         <div className="flex items-center gap-3 px-2">
           {identity && (
             <>
-              <motion.div
-                className="w-11 h-11 rounded-2xl flex items-center justify-center text-white text-base font-bold shadow-md"
-                style={{ backgroundColor: identity.avatarColor }}
-                whileHover={{ scale: 1.05 }}
-              >
-                {identity.name.charAt(0).toUpperCase()}
+              <motion.div whileHover={{ scale: 1.05 }}>
+                <Avatar name={identity.name} url={identity.avatarUrl} color={identity.avatarColor} size={44} className="rounded-2xl shadow-md" />
               </motion.div>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-bold text-gray-900 dark:text-white truncate">{identity.name}</p>
@@ -406,6 +400,7 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, connectionStatus = 'con
             </div>
           </div>
           <div className="flex items-center gap-1">
+            <NotificationCenter />
             {joined && (
               <button type="button" onClick={onExit} className="p-2.5 text-gray-500 hover:text-red-500 hover:bg-red-500/10 rounded-xl transition-colors" aria-label="Exit chat">
                 <LogOut size={20} aria-hidden="true" />
@@ -450,6 +445,7 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, connectionStatus = 'con
             )}
           </div>
           <div className="flex items-center gap-1">
+            <NotificationCenter />
             {joined && (
               <button onClick={onExit} className="p-2 text-gray-500 hover:text-red-500 hover:bg-red-500/10 rounded-xl transition-colors" aria-label="Exit chat" title="Exit chat">
                 <LogOut size={18} />

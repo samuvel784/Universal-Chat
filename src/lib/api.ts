@@ -3,6 +3,27 @@ import type {
   ReporterReport, Stat, Ticket, TicketMessage,
 } from '../types/moderation';
 
+export interface NotificationFeed {
+  direct: Array<{
+    fromUserId: string;
+    displayName: string;
+    avatarUrl?: string | null;
+    unreadCount: number;
+    lastMessageAt: string;
+  }>;
+  items: Array<{
+    id: string;
+    kind: 'chat' | 'update' | 'important' | 'security' | 'system';
+    title: string;
+    body?: string | null;
+    url?: string | null;
+    createdAt: string;
+    readAt?: string | null;
+  }>;
+  unread: number;
+  pushEnabled: boolean;
+}
+
 export interface UserProfileData {
   id: string;
   display_name: string;
@@ -110,6 +131,11 @@ export const api = {
       }),
     editStatus: () =>
       request<{ canEdit: boolean; nextEditAt: string | null; lastEdit: string | null }>('/api/users/me/edit-status'),
+    updatePreferences: (data: { hideOnlineStatus: boolean }) =>
+      request<{ success: boolean; hideOnlineStatus: boolean }>('/api/users/me/preferences', {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
   },
   friends: {
     sendRequest: (toUserId: string) =>
@@ -157,7 +183,7 @@ export const api = {
   },
   notifications: {
     sendMessage: (recipientIds: string[]) =>
-      request<{ success: boolean }>('/api/notifications/message', {
+      request<{ success: boolean; pushed: number }>('/api/notifications/message', {
         method: 'POST',
         body: JSON.stringify({ recipientIds }),
       }),
@@ -165,9 +191,28 @@ export const api = {
       request<{ success: boolean }>(`/api/notifications/${friendId}/read`, {
         method: 'PUT',
       }),
+    list: () => request<NotificationFeed>('/api/notifications'),
+    markAppRead: (id: string) =>
+      request<{ success: boolean }>(`/api/notifications/app/${encodeURIComponent(id)}/read`, { method: 'PUT' }),
+    markAllRead: () => request<{ success: boolean }>('/api/notifications/read-all', { method: 'PUT' }),
+    vapidPublicKey: () =>
+      request<{ publicKey: string; configured: boolean }>('/api/notifications/vapid-public-key'),
+    subscribe: (subscription: PushSubscriptionJSON) =>
+      request<{ success: boolean }>('/api/notifications/subscribe', {
+        method: 'POST',
+        body: JSON.stringify({ subscription }),
+      }),
+    unsubscribe: (endpoint: string) =>
+      request<{ success: boolean }>('/api/notifications/unsubscribe', {
+        method: 'POST',
+        body: JSON.stringify({ endpoint }),
+      }),
+    test: () => request<{ success: boolean }>('/api/notifications/test', { method: 'POST' }),
   },
   presence: {
     heartbeat: () => request<{ success: boolean }>('/api/presence/heartbeat', { method: 'POST' }),
+    /** Best-effort call from `pagehide`; keepalive lets it finish while the tab closes. */
+    offline: () => request<{ success: boolean }>('/api/presence/offline', { method: 'POST', keepalive: true }),
   },
   blocks: {
     list: () => request<{ blocks: BlockedUser[] }>('/api/blocks'),
@@ -212,5 +257,6 @@ export const api = {
     replyTicket: (id: string, body: string, status?: string) => request<{ message: TicketMessage }>(`/api/admin/support/tickets/${id}/replies`, json('POST', { body, status })),
     updateTicket: (id: string, patch: { status?: string; priority?: string; resolutionNote?: string }) => request<{ ticket: AdminTicket }>(`/api/admin/support/tickets/${id}`, json('PATCH', patch)),
     actions: (f: { targetUserId?: string; cursor?: string }) => request<Page<ModerationAction>>(`/api/admin/moderation-actions${qs(f)}`),
+    announce: (input: { title: string; body?: string; url?: string; kind?: 'update' | 'important' | 'security' }) => request<{ success: boolean; recipients: number }>('/api/admin/announcements', json('POST', input)),
   },
 };

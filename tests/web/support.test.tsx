@@ -43,7 +43,7 @@ describe('Support Center', () => {
   it('validates the new-ticket form with labelled, focusable errors and sends nothing until valid', async () => {
     const api = mockApi({ 'POST /api/support/tickets': { status: 201, body: { ticket: ticket({ id: 'new' }) } }, 'GET /api/support/tickets/new': { body: { ticket: ticket({ id: 'new' }), messages: [] } } });
     renderAt('/support/new');
-    await userEvent.click(screen.getByRole('button', { name: 'Submit ticket' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Submit report' }));
     expect(screen.getByText(/subject of at least 3 characters/)).toBeTruthy();
     expect(screen.getByText('Choose a category.')).toBeTruthy();
     expect(screen.getByText(/at least 10 characters/)).toBeTruthy();
@@ -53,7 +53,7 @@ describe('Support Center', () => {
     await userEvent.type(screen.getByLabelText('Subject'), 'Cannot log in');
     await userEvent.selectOptions(screen.getByLabelText('Category'), 'login');
     await userEvent.type(screen.getByLabelText('Description'), 'The Google button does nothing for me.');
-    await userEvent.click(screen.getByRole('button', { name: 'Submit ticket' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Submit report' }));
     expect(await screen.findByText('UC-20261129-ABC234', { exact: false })).toBeTruthy();
     expect(api.calls.find((c) => c.key === 'POST /api/support/tickets')!.body).toEqual({ subject: 'Cannot log in', category: 'login', description: 'The Google button does nothing for me.' });
   });
@@ -65,17 +65,15 @@ describe('Support Center', () => {
     expect(options).toEqual(['Select a category…', 'Login problem', 'Authentication issue', 'Messaging problem', 'Friend request problem', 'Account problem', 'Privacy question', 'Safety concern', 'Bug report', 'Other']);
   });
 
-  it('shows admin replies and resolution information, and allows replying only while open', async () => {
-    const api = mockApi({
+  it('shows owner notes and sends people to the portfolio contact form instead of a reply box', async () => {
+    mockApi({
       'GET /api/support/tickets/t1': { body: { ticket: ticket({ status: 'in_progress' }), messages: [{ id: 'm1', ticketId: 't1', authorRole: 'admin', body: 'We are looking into it.', createdAt: '2026-11-29T01:00:00Z' }] } },
-      'POST /api/support/tickets/t1/replies': { status: 201, body: { message: { id: 'm2', ticketId: 't1', authorRole: 'user', body: 'Thanks', createdAt: '' } } },
     });
     renderAt('/support/t1');
     expect(await screen.findByText('We are looking into it.')).toBeTruthy();
-    expect(screen.getByText('Support team', { exact: false })).toBeTruthy();
-    await userEvent.type(screen.getByLabelText('Reply'), 'Thanks');
-    await userEvent.click(screen.getByRole('button', { name: 'Send reply' }));
-    expect(api.called('POST /api/support/tickets/t1/replies')).toBe(true);
+    expect(screen.getByText('Owner notes')).toBeTruthy();
+    expect(screen.queryByLabelText('Reply')).toBeNull();
+    expect(screen.getByRole('link', { name: /portfolio contact form/i })).toBeTruthy();
   });
 
   it('resolved tickets show the resolution and no reply box', async () => {
@@ -83,12 +81,12 @@ describe('Support Center', () => {
     renderAt('/support/t1');
     expect(await screen.findByText('Fixed the OAuth origin.')).toBeTruthy();
     expect(screen.queryByLabelText('Reply')).toBeNull();
-    expect(screen.getByText(/Open a new ticket/)).toBeTruthy();
+    expect(screen.getByText(/Submit another report/)).toBeTruthy();
   });
 
   it('someone else’s ticket looks exactly like a missing one', async () => {
     mockApi({ 'GET /api/support/tickets/other': { status: 404, body: { error: 'Ticket not found', code: 'NOT_FOUND' } } });
     renderAt('/support/other');
-    expect(await screen.findByText('Ticket not found')).toBeTruthy();
+    expect(await screen.findByText('Submission not found')).toBeTruthy();
   });
 });
