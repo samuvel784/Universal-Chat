@@ -51,11 +51,18 @@ export function createNotificationsRouter(c: RouteContext): Router {
       // and a deep link even after the unread counter is cleared.
       const sender = await client.query<{ display_name: string }>('SELECT display_name FROM users WHERE id = $1', [userId]);
       const senderName = sender.rows[0]?.display_name || 'A friend';
+      const dmUrl = `/chat?dm=${encodeURIComponent(userId)}&name=${encodeURIComponent(senderName)}`;
       for (const target of targets) {
+        // One unread chat entry per sender keeps the feed readable; the unread
+        // counter above still counts every message.
         await client.query(
           `INSERT INTO app_notifications (user_id, kind, title, body, url)
-           VALUES ($1, 'chat', $2, $3, $4)`,
-          [target, `New message from ${senderName}`, 'Open the conversation to read it.', '/chat'],
+           SELECT $1, 'chat', $2, $3, $4
+            WHERE NOT EXISTS (
+              SELECT 1 FROM app_notifications
+               WHERE user_id = $1 AND kind = 'chat' AND read_at IS NULL AND url = $4
+            )`,
+          [target, `New message from ${senderName}`, 'Open the conversation to read it.', dmUrl],
         );
       }
     });
@@ -65,7 +72,7 @@ export function createNotificationsRouter(c: RouteContext): Router {
     void sendPushToUsers(c.pool, targets, {
       title: `New message from ${senderName}`,
       body: 'Tap to open your conversation.',
-      url: '/chat',
+      url: `/chat?dm=${encodeURIComponent(userId)}&name=${encodeURIComponent(senderName)}`,
       tag: `dm-${userId}`,
       kind: 'chat',
     }).catch(() => {});
@@ -74,7 +81,16 @@ export function createNotificationsRouter(c: RouteContext): Router {
 
   r.put('/:friendId/read', asyncHandler(async (req, res) => {
     if (!isUuid(req.params.friendId)) throw badRequest('Invalid user id', 'VALIDATION_ERROR');
-    await c.pool.query('UPDATE notification_states SET unread_count = 0 WHERE user_id = $1 AND from_user_id = $2', [req.user!.userId, req.params.friendId]);
+    const userId = req.user!.userId;
+    await withTransaction(c.pool, async (client) => {
+      await client.query('UPDATE notification_states SET unread_count = 0 WHERE user_id = $1 AND from_user_id = $2', [userId, req.params.friendId]);
+      // Opening the conversation also clears its chat entries in the feed.
+      await client.query(
+        `UPDATE app_notifications SET read_at = NOW()
+          WHERE user_id = $1 AND kind = 'chat' AND read_at IS NULL AND url LIKE $2`,
+        [userId, `/chat?dm=${req.params.friendId}&%`],
+      );
+    });
     res.json({ success: true });
   }));
 
