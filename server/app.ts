@@ -110,6 +110,8 @@ export function createApp(opts: AppOptions): express.Express {
   // `push` only reports whether VAPID keys are present; it never exposes them.
   // `db` proves the serverless function can reach Postgres. `dbCode` is a sanitized
   // Postgres/Node error code (e.g. 28P01) and never contains credentials or SQL.
+  // `dbHost` is the hostname only (no user or password) and is included when the
+  // connection fails so a DNS/typo problem is diagnosable from outside Vercel.
   app.get('/api/health', async (_req, res) => {
     let db = false;
     let dbCode: string | undefined;
@@ -120,7 +122,12 @@ export function createApp(opts: AppOptions): express.Express {
       const e = err as { code?: string; name?: string };
       dbCode = e.code ?? e.name ?? 'UNKNOWN';
     }
-    res.json({ status: 'ok', timestamp: new Date().toISOString(), push: isPushConfigured(), db, ...(dbCode ? { dbCode } : {}) });
+    let dbHost: string | undefined;
+    if (!db) {
+      try { dbHost = new URL((process.env.DATABASE_URL ?? '').trim().replace(/^['"]|['"]$/g, '')).hostname || 'empty'; }
+      catch { dbHost = 'unparseable'; }
+    }
+    res.json({ status: 'ok', timestamp: new Date().toISOString(), push: isPushConfigured(), db, ...(dbCode ? { dbCode } : {}), ...(dbHost ? { dbHost } : {}) });
   });
 
   app.use('/api/auth', createAuthRouter(ctx, opts.moderation));

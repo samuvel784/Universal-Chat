@@ -3,8 +3,42 @@ import pg from 'pg';
 
 const { Pool } = pg;
 
+/**
+ * Vercel env values are often pasted with surrounding quotes or with the password wrapped in
+ * square brackets, which breaks URL parsing (the bracket becomes part of the host and DNS fails
+ * with ENOTFOUND). Normalising here keeps the deployed function robust without exposing secrets.
+ */
+function connectionString(): string | undefined {
+  const raw = process.env.DATABASE_URL?.trim();
+  if (!raw) return undefined;
+  let value = raw.replace(/^['"]|['"]$/g, '').trim();
+  try {
+    const url = new URL(value);
+    const user = url.username;
+    const password = url.password;
+    if (user.includes('[') || user.includes(']') || password.includes('[') || password.includes(']')) {
+      url.username = user.replace(/[[\]]/g, '');
+      url.password = password.replace(/[[\]]/g, '');
+      value = url.toString();
+    }
+    return value;
+  } catch {
+    return value;
+  }
+}
+
+export function databaseHost(): string {
+  const raw = connectionString();
+  if (!raw) return 'unset';
+  try {
+    return new URL(raw).hostname || 'empty';
+  } catch {
+    return 'unparseable';
+  }
+}
+
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
+  connectionString: connectionString(),
   max: 5,
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 5000,
