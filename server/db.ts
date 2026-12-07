@@ -21,6 +21,18 @@ function connectionString(): string | undefined {
       url.password = password.replace(/[[\]]/g, '');
       value = url.toString();
     }
+
+    // Supabase's direct host (`db.<ref>.supabase.co`) is IPv6-only in many regions and
+    // fails on Vercel with ENOTFOUND. Prefer the IPv4 pooler when the env still points
+    // at the direct host. `SUPABASE_POOLER_HOST` overrides the region-specific default.
+    const direct = /^db\.([a-z0-9]+)\.supabase\.co$/i.exec(url.hostname);
+    if (direct) {
+      const ref = direct[1];
+      url.hostname = process.env.SUPABASE_POOLER_HOST || 'aws-1-ap-south-1.pooler.supabase.com';
+      url.port = '6543';
+      if (!url.username.includes('.')) url.username = `postgres.${ref}`;
+      value = url.toString();
+    }
     return value;
   } catch {
     return value;
