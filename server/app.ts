@@ -108,7 +108,20 @@ export function createApp(opts: AppOptions): express.Express {
   const chat: RequestHandler[] = [...authed, createPolicyGate(policy)];
 
   // `push` only reports whether VAPID keys are present; it never exposes them.
-  app.get('/api/health', (_req, res) => { res.json({ status: 'ok', timestamp: new Date().toISOString(), push: isPushConfigured() }); });
+  // `db` proves the serverless function can reach Postgres. `dbCode` is a sanitized
+  // Postgres/Node error code (e.g. 28P01) and never contains credentials or SQL.
+  app.get('/api/health', async (_req, res) => {
+    let db = false;
+    let dbCode: string | undefined;
+    try {
+      await opts.pool.query('select 1');
+      db = true;
+    } catch (err) {
+      const e = err as { code?: string; name?: string };
+      dbCode = e.code ?? e.name ?? 'UNKNOWN';
+    }
+    res.json({ status: 'ok', timestamp: new Date().toISOString(), push: isPushConfigured(), db, ...(dbCode ? { dbCode } : {}) });
+  });
 
   app.use('/api/auth', createAuthRouter(ctx, opts.moderation));
   app.use('/api/system', ...authed, createSystemRouter(ctx));
