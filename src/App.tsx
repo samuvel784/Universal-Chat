@@ -1,6 +1,5 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
-import { AnimatePresence } from 'framer-motion';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AuthProvider } from './context/AuthContext';
 import PresenceTracker from './components/PresenceTracker';
@@ -39,8 +38,7 @@ function LoadingFallback() {
 function AnimatedRoutes() {
   const location = useLocation();
   return (
-      <AnimatePresence mode="popLayout">
-        <Routes location={location} key={location.pathname}>
+      <Routes location={location} key={location.pathname}>
         <Route path="/" element={<PageTransition><SiteLayout><LandingPage /></SiteLayout></PageTransition>} />
         <Route path="/chat" element={<PageTransition><PolicyGate><ChatPage /></PolicyGate></PageTransition>} />
         <Route path="/auth" element={<PageTransition><AuthPage /></PageTransition>} />
@@ -62,7 +60,6 @@ function AnimatedRoutes() {
         <Route path="/contact" element={<PageTransition><SiteLayout><ContactPage /></SiteLayout></PageTransition>} />
         <Route path="/blog" element={<PageTransition><SiteLayout><BlogPage /></SiteLayout></PageTransition>} />
       </Routes>
-    </AnimatePresence>
   );
 }
 
