@@ -1,4 +1,4 @@
-const CACHE_NAME = 'universal-chat-v5';
+const CACHE_NAME = 'universal-chat-v6';
 const STATIC_ASSETS = [
   '/favicon.svg',
   '/manifest.json',

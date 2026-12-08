@@ -23,9 +23,31 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Universal Chat" />
     <title>Universal Chat Area</title>
+    <style>
+      .boot-screen {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        gap: 0.5rem;
+        padding: 2rem;
+        background: #050816;
+        color: #c7d2fe;
+        font: 600 1rem/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+        text-align: center;
+      }
+      .boot-screen p { margin: 0; }
+      .boot-screen .boot-hint { color: #94a3b8; font-size: 0.85rem; font-weight: 400; }
+      .boot-screen a { color: #a5b4fc; }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot-screen" role="status" aria-live="polite">
+        <p>Loading Universal Chat…</p>
+        <p class="boot-hint">If this screen doesn’t go away, <a href="/">reload the page</a>.</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
     <script src="/register-sw.js" defer></script>
   </body>
