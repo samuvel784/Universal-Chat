@@ -111,13 +111,22 @@ export async function notifyDirectMessage(
     return 0;
   }
 
-  await sendPushToUsers(pool, targets, {
+  // Push delivery is bounded: a slow push service must not hold the send response
+  // open indefinitely. The in-app unread counter is already committed above.
+  const push = sendPushToUsers(pool, targets, {
     title: `New message from ${senderName}`,
     body: 'Tap to open your conversation.',
     url: dmUrl,
     tag: `dm-${senderId}`,
     kind: 'chat',
   }).catch(() => {});
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<void>((resolve) => { timer = setTimeout(resolve, 3_000); });
+  try {
+    await Promise.race([push, timeout]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 
   return targets.length;
 }

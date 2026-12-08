@@ -112,8 +112,9 @@ export function createMessagesRouter(c: RouteContext): Router {
     if (!message) { res.json({ message: null, duplicate: true }); return; }
 
     // Direct messages notify the recipient server-side, so push and unread badges do not
-    // depend on the sender's browser staying open after the message is stored.
-    if (dmPeerId) void notifyDirectMessage(c.pool, c.relationships, userId, [dmPeerId]).catch(() => {});
+    // depend on the sender's browser staying open after the message is stored. This is
+    // awaited because a Vercel function may be frozen once the response is sent.
+    if (dmPeerId) await notifyDirectMessage(c.pool, c.relationships, userId, [dmPeerId]).catch(() => {});
 
     res.json({ message, duplicate: false });
   }));
