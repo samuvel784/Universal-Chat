@@ -9,8 +9,6 @@ import { cn } from '../lib/utils';
 import Avatar from '../components/ui/Avatar';
 import { randomAvatar } from '../lib/avatar';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
-import { clearChatCache } from '../lib/chatCache';
-import { useSafetyStore } from '../store/useSafetyStore';
 
 export default function ProfilePage() {
   const { user, isLoading, refresh, logout } = useAuth();
@@ -287,10 +285,10 @@ export default function ProfilePage() {
         onCancel={() => setDeleteOpen(false)}
         onConfirm={async () => {
           await api.auth.deleteAccount();
+          // logout() clears AuthContext.user, the safety store, the token and the local chat
+          // cache, so the UI does not keep showing the deleted account as signed in.
+          await logout();
           useChatStore.getState().setIdentity(null);
-          useSafetyStore.getState().reset();
-          try { localStorage.removeItem('chat_token'); } catch { /* ignore */ }
-          try { await clearChatCache(); } catch { /* ignore */ }
           navigate('/');
         }}
       />

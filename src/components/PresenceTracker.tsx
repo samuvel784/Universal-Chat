@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useChatStore } from '../store/useChatStore';
 import { api } from '../lib/api';
+import { createTabLease } from '../lib/tabPresence';
 
 /**
  * Online list without a paid realtime service.
@@ -51,6 +52,10 @@ export default function PresenceTracker() {
 
     if (document.visibilityState === 'visible') timer = setTimeout(load, 0);
 
+    // Tabs coordinate through localStorage so closing one tab does not mark the
+    // account offline while another tab is still open.
+    const lease = createTabLease();
+
     const onVisibility = () => {
       if (document.visibilityState !== 'visible') {
         if (timer) clearTimeout(timer);
@@ -60,15 +65,25 @@ export default function PresenceTracker() {
       if (timer) clearTimeout(timer);
       void load();
     };
-    const onPageHide = () => { void api.presence.offline().catch(() => {}); };
+    const onPageHide = () => {
+      lease.release();
+      if (lease.isAlone()) void api.presence.offline().catch(() => {});
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      // Restored from the back/forward cache: the tab was released on pagehide.
+      if (event.persisted) lease.keepAlive();
+    };
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
 
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
+      lease.release();
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pageshow', onPageShow);
     };
   }, [isAuthenticated, setOnlineUsers]);
 

@@ -108,10 +108,10 @@ export function createApp(opts: AppOptions): express.Express {
   const chat: RequestHandler[] = [...authed, createPolicyGate(policy)];
 
   // `push` only reports whether VAPID keys are present; it never exposes them.
-  // `db` proves the serverless function can reach Postgres. `dbCode` is a sanitized
-  // Postgres/Node error code (e.g. 28P01) and never contains credentials or SQL.
-  // `dbHost` is the hostname only (no user or password) and is included when the
-  // connection fails so a DNS/typo problem is diagnosable from outside Vercel.
+  // `db` proves the serverless function can reach Postgres. Detailed diagnostics
+  // (`dbCode`, `dbHost`) are only included when HEALTH_DEBUG=true, so production
+  // does not reveal connection details to anonymous callers.
+  const healthDebug = process.env.HEALTH_DEBUG === 'true';
   app.get('/api/health', async (_req, res) => {
     let db = false;
     let dbCode: string | undefined;
@@ -123,11 +123,15 @@ export function createApp(opts: AppOptions): express.Express {
       dbCode = e.code ?? e.name ?? 'UNKNOWN';
     }
     let dbHost: string | undefined;
-    if (!db) {
+    if (!db && healthDebug) {
       try { dbHost = new URL((process.env.DATABASE_URL ?? '').trim().replace(/^['"]|['"]$/g, '')).hostname || 'empty'; }
       catch { dbHost = 'unparseable'; }
     }
-    res.json({ status: 'ok', timestamp: new Date().toISOString(), push: isPushConfigured(), db, ...(dbCode ? { dbCode } : {}), ...(dbHost ? { dbHost } : {}) });
+    res.json({
+      status: 'ok', timestamp: new Date().toISOString(), push: isPushConfigured(), db,
+      ...(healthDebug && dbCode ? { dbCode } : {}),
+      ...(healthDebug && dbHost ? { dbHost } : {}),
+    });
   });
 
   app.use('/api/auth', createAuthRouter(ctx, opts.moderation));

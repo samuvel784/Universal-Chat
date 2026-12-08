@@ -55,7 +55,14 @@ export async function getPushState(): Promise<PushState> {
   if (Notification.permission === 'denied') return 'blocked';
   if (Notification.permission === 'default') return 'needs-permission';
   const sub = await currentSubscription();
-  return sub ? 'subscribed' : 'not-subscribed';
+  if (!sub) return 'not-subscribed';
+  // A browser subscription is useless if the server has no VAPID keys yet.
+  try {
+    const { api } = await import('./api');
+    const config = await api.notifications.vapidPublicKey();
+    if (!config.configured || !config.publicKey) return 'server-unconfigured';
+  } catch { /* offline: keep showing "subscribed" */ }
+  return 'subscribed';
 }
 
 async function saveSubscription(sub: PushSubscription) {

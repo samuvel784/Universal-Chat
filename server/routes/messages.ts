@@ -3,6 +3,7 @@ import { asyncHandler, badRequest, forbidden, notFound } from '../lib/errors.js'
 import { bodyObject, intParam, isUuid, reqString, reqUuid } from '../lib/validate.js';
 import type { StoredMessage } from '../repositories/types.js';
 import { otherParticipant, parseConversationId } from '../services/messageAccess.js';
+import { notifyDirectMessage } from '../services/notify.js';
 import type { RouteContext } from './context.js';
 
 export const MAX_MESSAGE_LENGTH = 1000;
@@ -85,12 +86,14 @@ export function createMessagesRouter(c: RouteContext): Router {
     const text = reqString(body.text, 'text', { max: MAX_MESSAGE_LENGTH, multiline: true });
     const replyTo = body.reply_to_id == null || body.reply_to_id === '' ? null : reqUuid(body.reply_to_id, 'reply_to_id');
     let conversationId: string | null = null;
+    let dmPeerId: string | null = null;
 
     if (body.conversation_id != null && body.conversation_id !== '') {
       const conv = canonicalConversation(body.conversation_id, userId);
       if (!(await c.messageStore.areFriends(userId, conv.other))) throw forbidden('Access denied - not friends', 'NOT_FRIENDS');
       await c.relationships.assertCanMessage(userId, conv.other);
       conversationId = conv.id;
+      dmPeerId = conv.other;
     }
 
     if (replyTo) {
@@ -107,6 +110,11 @@ export function createMessagesRouter(c: RouteContext): Router {
 
     const message = await c.messageStore.insert({ id, senderId: userId, text, replyToId: replyTo, conversationId, createdAt });
     if (!message) { res.json({ message: null, duplicate: true }); return; }
+
+    // Direct messages notify the recipient server-side, so push and unread badges do not
+    // depend on the sender's browser staying open after the message is stored.
+    if (dmPeerId) void notifyDirectMessage(c.pool, c.relationships, userId, [dmPeerId]).catch(() => {});
+
     res.json({ message, duplicate: false });
   }));
 

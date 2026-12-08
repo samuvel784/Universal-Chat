@@ -157,14 +157,25 @@ const SiteLayout: React.FC<SiteLayoutProps> = ({ children }) => {
                   </Link>
                 ))}
                 <div className="pt-4 mt-4 border-t border-white/20 dark:border-white/10 space-y-2">
-                  <Link
-                    to="/auth"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="flex items-center gap-3 px-4 py-3 bg-gradient-to-br from-indigo-600 to-purple-600 text-white text-sm font-bold rounded-xl"
-                  >
-                    <LogIn size={16} />
-                    Sign In with Google
-                  </Link>
+                  {isAuthenticated ? (
+                    <Link
+                      to="/profile"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="flex items-center gap-3 px-4 py-3 bg-gradient-to-br from-indigo-600 to-purple-600 text-white text-sm font-bold rounded-xl"
+                    >
+                      <MessageSquare size={16} />
+                      {user?.display_name || 'Your profile'}
+                    </Link>
+                  ) : (
+                    <Link
+                      to="/auth"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="flex items-center gap-3 px-4 py-3 bg-gradient-to-br from-indigo-600 to-purple-600 text-white text-sm font-bold rounded-xl"
+                    >
+                      <LogIn size={16} />
+                      Sign In with Google
+                    </Link>
+                  )}
                   <Link
                     to="/chat"
                     onClick={() => setMobileMenuOpen(false)}
@@ -216,7 +227,7 @@ const SiteLayout: React.FC<SiteLayoutProps> = ({ children }) => {
             <div>
               <h3 className="text-xs font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500 mb-4">Platform</h3>
               <ul className="space-y-2">
-                <li><span className="text-sm text-gray-600 dark:text-gray-400">Built with React + Supabase</span></li>
+                <li><span className="text-sm text-gray-600 dark:text-gray-400">Built with React + Express</span></li>
                 <li><span className="text-sm text-gray-600 dark:text-gray-400">Powered by Vercel + Supabase</span></li>
                 <li><span className="text-sm text-gray-600 dark:text-gray-400">Google sign-in required</span></li>
               </ul>

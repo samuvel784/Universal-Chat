@@ -10,12 +10,12 @@ describe('API foundation', () => {
   it('health reports status and feature flags, no schema details', async () => {
     const r = await h.call('GET', '/api/health');
     expect(r.status).toBe(200);
-    // Only booleans, the hostname and a sanitized error code are allowed alongside status/timestamp.
-    expect(Object.keys(r.body).sort()).toEqual(['db', 'dbCode', 'dbHost', 'push', 'status', 'timestamp']);
+    // Connection diagnostics are only exposed when HEALTH_DEBUG=true.
+    expect(Object.keys(r.body).sort()).toEqual(['db', 'push', 'status', 'timestamp']);
     expect(typeof r.body.push).toBe('boolean');
     expect(typeof r.body.db).toBe('boolean');
-    expect(typeof r.body.dbCode).toBe('string');
-    expect(typeof r.body.dbHost).toBe('string');
+    expect(r.body.dbCode).toBeUndefined();
+    expect(r.body.dbHost).toBeUndefined();
   });
 
   it('the unauthenticated /api/migrate endpoint no longer exists', async () => {

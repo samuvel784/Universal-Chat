@@ -48,16 +48,21 @@ export type ResetSyncResult = 'purged' | 'unchanged' | 'not-integrated' | 'unava
  * While the server has not recorded any reset ("not-integrated") nothing is purged.
  */
 export async function syncWithServerReset(): Promise<ResetSyncResult> {
-  let status;
   try {
-    status = await api.system.cleanupStatus();
+    let status;
+    try {
+      status = await api.system.cleanupStatus();
+    } catch {
+      return 'unavailable';
+    }
+    if (!status.integrated || status.resetVersion === null) return 'not-integrated';
+    const seen = await db.meta.get(RESET_VERSION_KEY);
+    if (seen?.value === status.resetVersion) return 'unchanged';
+    await db.messages.clear();
+    await db.meta.put({ key: RESET_VERSION_KEY, value: status.resetVersion });
+    return 'purged';
   } catch {
+    // IndexedDB unavailable (private mode, quota, blocked): caching is best-effort only.
     return 'unavailable';
   }
-  if (!status.integrated || status.resetVersion === null) return 'not-integrated';
-  const seen = await db.meta.get(RESET_VERSION_KEY);
-  if (seen?.value === status.resetVersion) return 'unchanged';
-  await db.messages.clear();
-  await db.meta.put({ key: RESET_VERSION_KEY, value: status.resetVersion });
-  return 'purged';
 }

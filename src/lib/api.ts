@@ -47,11 +47,11 @@ function getToken(): string | null {
 }
 
 export function setToken(token: string) {
-  localStorage.setItem('chat_token', token);
+  try { localStorage.setItem('chat_token', token); } catch { /* storage unavailable; the cookie still works */ }
 }
 
 export function clearToken() {
-  localStorage.removeItem('chat_token');
+  try { localStorage.removeItem('chat_token'); } catch { /* storage unavailable */ }
 }
 
 /**
@@ -78,8 +78,16 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15000);
+  // A caller-supplied signal (e.g. polling cleanup) must still be honouring the timeout,
+  // so both abort sources drive our own controller instead of replacing it.
+  const callerSignal = options.signal;
+  const onCallerAbort = () => controller.abort();
+  if (callerSignal) {
+    if (callerSignal.aborted) controller.abort();
+    else callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+  }
   try {
-    const res = await fetch(`${API_URL}${path}`, { ...options, headers, signal: options.signal || controller.signal });
+    const res = await fetch(`${API_URL}${path}`, { ...options, headers, signal: controller.signal });
     if (!res.ok) {
       const body = (await res.json().catch(() => ({}))) as { error?: string; code?: string; details?: Record<string, unknown> };
       const err = new ApiRequestError(body.error || `Request failed (${res.status})`);
@@ -94,6 +102,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     return res.json();
   } finally {
     clearTimeout(timeout);
+    callerSignal?.removeEventListener('abort', onCallerAbort);
   }
 }
 

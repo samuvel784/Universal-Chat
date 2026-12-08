@@ -47,6 +47,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const res = await api.auth.me();
       setUser(res.user as unknown as AuthUser);
       setSuspension(null);
+      // Re-attach this device's existing push subscription to the signed-in account.
+      void import('../lib/push').then(({ syncPushSubscription }) => syncPushSubscription()).catch(() => {});
     } catch (err) {
       const e = err as Partial<ApiRequestError>;
       // Only a definite "not signed in" / "suspended" answer drops the session; a network blip must not log people out.
@@ -68,6 +70,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setToken(res.token);
       setUser(res.user as unknown as AuthUser);
       setSuspension(null);
+      // A returning user on a device that already granted notification permission should not
+      // have to re-enable push: re-attach the existing browser subscription now.
+      void import('../lib/push').then(({ syncPushSubscription }) => syncPushSubscription()).catch(() => {});
     } catch (err) {
       const e = err as Partial<ApiRequestError>;
       if (e.code === 'ACCOUNT_SUSPENDED') setSuspension({ until: (e.until as string | null) ?? null });

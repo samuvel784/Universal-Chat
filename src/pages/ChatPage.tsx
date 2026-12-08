@@ -243,7 +243,7 @@ const ChatPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem('chat_dark_mode', String(isDarkMode));
+    try { localStorage.setItem('chat_dark_mode', String(isDarkMode)); } catch { /* storage unavailable */ }
   }, [isDarkMode]);
 
   useEffect(() => {
@@ -320,15 +320,9 @@ const ChatPage: React.FC = () => {
       return;
     }
 
-    // Unread counters and push are for direct messages only. #general is a shared
-    // friends-only room, so treating it as a DM would inflate every friend's unread
-    // badge and deep-link them into a conversation that does not exist.
-    if (isAuthenticated && authUser && activeConversation) {
-      const peerId = activeConversation.split('_').find((id) => id !== identity.id) ?? null;
-      if (peerId) {
-        api.notifications.sendMessage([peerId]).catch((err) => console.error('Failed to send notification:', err));
-      }
-    }
+    // Unread counters and push are created by the server as part of storing a direct
+    // message, so they work even if this tab closes immediately after sending. #general
+    // is a shared friends-only room and never raises DM notifications.
   };
 
   const handleReaction = useCallback(async (messageId: string, emoji: string) => {

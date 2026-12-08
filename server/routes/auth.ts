@@ -41,12 +41,24 @@ export function createAuthRouter(c: RouteContext, moderation: ModerationReposito
     const countResult = await c.pool.query('SELECT COUNT(*) AS cnt FROM users');
     if (parseInt(countResult.rows[0].cnt, 10) === 0) {
       // #000000 is reserved for the owner (first administrator); regular accounts start at #000001.
-      await c.pool.query('ALTER SEQUENCE users_unique_id_seq RESTART WITH 1');
+      // Best-effort: two simultaneous first sign-ins could both try this, and the second is harmless.
+      await c.pool.query('ALTER SEQUENCE users_unique_id_seq RESTART WITH 1').catch((err) => {
+        logger.warn('could not reset unique id sequence', { error: (err as Error).message });
+      });
     }
     const result = await c.pool.query(
       `INSERT INTO users (google_id, email, display_name, avatar_url, last_profile_edit)
        VALUES ($1, $2, $3, $4, NULL)
-       ON CONFLICT (google_id) DO UPDATE SET email = EXCLUDED.email
+       ON CONFLICT (google_id) DO UPDATE
+         SET email = CASE
+           -- If the new address is already bound to a different Google account, keep the
+           -- existing address instead of failing the whole sign-in with a unique violation.
+           WHEN EXISTS (
+             SELECT 1 FROM users other
+              WHERE other.email = EXCLUDED.email AND other.google_id <> EXCLUDED.google_id
+           ) THEN users.email
+           ELSE EXCLUDED.email
+         END
        RETURNING ${USER_COLUMNS}`,
       [googleUser.googleId, googleUser.email, googleUser.name, googleUser.picture],
     );

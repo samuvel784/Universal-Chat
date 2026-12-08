@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { asyncHandler, badRequest } from '../lib/errors.js';
 import { bodyObject, isUuid, optString, reqUuid } from '../lib/validate.js';
 import { withTransaction } from '../repositories/pg/helpers.js';
+import { notifyDirectMessage } from '../services/notify.js';
 import { isPushConfigured, pushConfigValid, pushPublicKey, sendPushToUsers } from '../services/push.js';
 import type { RouteContext } from './context.js';
 
@@ -24,59 +25,10 @@ export function createNotificationsRouter(c: RouteContext): Router {
     if (!Array.isArray(raw) || raw.length === 0) throw badRequest('Missing recipientIds', 'VALIDATION_ERROR');
     if (raw.length > MAX_RECIPIENTS) throw badRequest(`Too many recipients (max ${MAX_RECIPIENTS})`, 'VALIDATION_ERROR');
     const recipientIds = [...new Set(raw.map((x) => reqUuid(x, 'recipientIds')))].filter((x) => x !== userId);
-    if (recipientIds.length === 0) { res.json({ success: true, pushed: 0 }); return; }
-
-    // Only friends of the sender are ever notified.
-    const friends = await c.pool.query<{ friend_id: string }>(
-      'SELECT friend_id FROM friends WHERE user_id = $1 AND friend_id = ANY($2::uuid[])',
-      [userId, recipientIds],
-    );
-    // Blocked (either direction) and muted recipients get no unread notification.
-    const suppressed = await c.relationships.suppressedRecipients(userId, friends.rows.map((x) => x.friend_id));
-    const targets = friends.rows.map((x) => x.friend_id).filter((id) => !suppressed.has(id));
-
-    if (targets.length === 0) { res.json({ success: true, pushed: 0 }); return; }
-
-    await withTransaction(c.pool, async (client) => {
-      for (const target of targets) {
-        await client.query(
-          `INSERT INTO notification_states (user_id, from_user_id, unread_count, last_message_at)
-           VALUES ($1, $2, 1, NOW())
-           ON CONFLICT (user_id, from_user_id)
-           DO UPDATE SET unread_count = notification_states.unread_count + 1, last_message_at = NOW()`,
-          [target, userId],
-        );
-      }
-      // A matching chat notification row gives the notification centre a title
-      // and a deep link even after the unread counter is cleared.
-      const sender = await client.query<{ display_name: string }>('SELECT display_name FROM users WHERE id = $1', [userId]);
-      const senderName = sender.rows[0]?.display_name || 'A friend';
-      const dmUrl = `/chat?dm=${encodeURIComponent(userId)}&name=${encodeURIComponent(senderName)}`;
-      for (const target of targets) {
-        // One unread chat entry per sender keeps the feed readable; the unread
-        // counter above still counts every message.
-        await client.query(
-          `INSERT INTO app_notifications (user_id, kind, title, body, url)
-           SELECT $1, 'chat', $2, $3, $4
-            WHERE NOT EXISTS (
-              SELECT 1 FROM app_notifications
-               WHERE user_id = $1 AND kind = 'chat' AND read_at IS NULL AND url = $4
-            )`,
-          [target, `New message from ${senderName}`, 'Open the conversation to read it.', dmUrl],
-        );
-      }
-    });
-
-    const sender = await c.pool.query<{ display_name: string }>('SELECT display_name FROM users WHERE id = $1', [userId]);
-    const senderName = sender.rows[0]?.display_name || 'A friend';
-    void sendPushToUsers(c.pool, targets, {
-      title: `New message from ${senderName}`,
-      body: 'Tap to open your conversation.',
-      url: `/chat?dm=${encodeURIComponent(userId)}&name=${encodeURIComponent(senderName)}`,
-      tag: `dm-${userId}`,
-      kind: 'chat',
-    }).catch(() => {});
-    res.json({ success: true, pushed: targets.length });
+    // The message-send route already notifies direct messages server-side. This endpoint is
+    // kept for older clients and remains idempotent-safe: it only ever adds counters once per call.
+    const pushed = await notifyDirectMessage(c.pool, c.relationships, userId, recipientIds);
+    res.json({ success: true, pushed });
   }));
 
   r.put('/:friendId/read', asyncHandler(async (req, res) => {
@@ -137,7 +89,9 @@ export function createNotificationsRouter(c: RouteContext): Router {
       createdAt: n.created_at,
       readAt: n.read_at,
     }));
-    const unreadItems = items.filter((n) => !n.readAt).length;
+    const unreadItems = items.filter((n) => !n.readAt && n.kind !== 'chat').length;
+    // Direct-message counters already represent chat, so unread chat feed rows are not
+    // added again (that would show 2 for a single new message).
     const unread = direct.reduce((sum, n) => sum + Number(n.unreadCount), 0) + unreadItems;
     res.json({ direct, items, unread, pushEnabled: isPushConfigured() });
   }));
