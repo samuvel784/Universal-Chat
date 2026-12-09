@@ -1,7 +1,7 @@
 import React, { type ReactNode, useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useChatStore } from '../../store/useChatStore';
-import { Moon, Sun, Users, MessageSquare, Home, BookOpen, Search, Settings, Menu, X, UserPlus, Bell, BellOff, User, Copy, Check, LogOut, LifeBuoy, ShieldCheck, MoreVertical, Ban, Flag } from 'lucide-react';
+import { Moon, Sun, Users, MessageSquare, Home, BookOpen, Search, Settings, Menu, X, UserPlus, Bell, BellOff, User, Copy, Check, LifeBuoy, ShieldCheck, MoreVertical, Ban, Flag } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '../../lib/utils';
 import { useAuth } from '../../context/AuthContext';
@@ -18,8 +18,6 @@ interface AppLayoutProps {
   connectionStatus?: 'connected' | 'reconnecting' | 'offline';
   onSettingsClick?: () => void;
   onSearchClick?: () => void;
-  joined?: boolean;
-  onExit?: () => void;
   activeConversation?: string | null;
   dmPeerName?: string | null;
   onStartDM?: (friendId: string, friendName: string) => void;
@@ -334,7 +332,7 @@ const statusConfig = {
   offline: { color: 'text-red-500', label: 'Offline' },
 };
 
-const AppLayout: React.FC<AppLayoutProps> = ({ children, connectionStatus = 'connected', onSettingsClick, onSearchClick, joined, onExit, activeConversation, dmPeerName, onStartDM, onBackToGeneral }) => {
+const AppLayout: React.FC<AppLayoutProps> = ({ children, connectionStatus = 'connected', onSettingsClick, onSearchClick, activeConversation, dmPeerName, onStartDM, onBackToGeneral }) => {
   const { identity, onlineUsers, isDarkMode, toggleDarkMode } = useChatStore();
   const otherUsersCount = onlineUsers.filter((u) => u.id !== identity?.id).length;
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -401,11 +399,6 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, connectionStatus = 'con
           </div>
           <div className="flex items-center gap-1">
             <NotificationCenter />
-            {joined && (
-              <button type="button" onClick={onExit} className="p-2.5 text-gray-500 hover:text-red-500 hover:bg-red-500/10 rounded-xl transition-colors" aria-label="Exit chat">
-                <LogOut size={20} aria-hidden="true" />
-              </button>
-            )}
             <button type="button" onClick={onSearchClick} className="p-2.5 text-gray-500 hover:bg-white/50 dark:hover:bg-white/10 rounded-xl transition-colors" aria-label="Search messages"><Search size={20} aria-hidden="true" /></button>
             <button type="button" onClick={toggleDarkMode} className="p-2.5 text-gray-500 hover:bg-white/50 dark:hover:bg-white/10 rounded-xl transition-colors" aria-label="Toggle dark mode">{isDarkMode ? <Sun size={20} aria-hidden="true" /> : <Moon size={20} aria-hidden="true" />}</button>
             <button type="button" onClick={onSettingsClick} className="p-2.5 text-gray-500 hover:bg-white/50 dark:hover:bg-white/10 rounded-xl transition-colors" aria-label="Open settings"><Settings size={20} aria-hidden="true" /></button>
@@ -446,11 +439,6 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children, connectionStatus = 'con
           </div>
           <div className="flex items-center gap-1">
             <NotificationCenter />
-            {joined && (
-              <button onClick={onExit} className="p-2 text-gray-500 hover:text-red-500 hover:bg-red-500/10 rounded-xl transition-colors" aria-label="Exit chat" title="Exit chat">
-                <LogOut size={18} />
-              </button>
-            )}
             <button onClick={toggleDarkMode} className="p-2 text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 hover:bg-white/50 dark:hover:bg-white/10 rounded-xl transition-colors" aria-label="Toggle dark mode">
               {isDarkMode ? <Sun size={18} /> : <Moon size={18} />}
             </button>

@@ -20,6 +20,7 @@ import { useToast } from '../components/ui/toast-context';
 import { useBlockedIds, useMutedIds, useSafetyStore } from '../store/useSafetyStore';
 import type { MessageUserAction } from '../components/chat/MessageList';
 import MessageActionHost, { type MessageActionRequest } from '../components/safety/MessageActionHost';
+import OnboardingModal from '../components/onboarding/OnboardingModal';
 
 function mergeMessages(existing: Message[], incoming: Message[]): Message[] {
   const seen = new Set(existing.map((m) => m.id));
@@ -40,7 +41,17 @@ function mergeMessages(existing: Message[], incoming: Message[]): Message[] {
  */
 function reconcileMessages(existing: Message[], fresh: Message[]): Message[] {
   const freshIds = new Set(fresh.map((m) => m.id));
-  const keep = existing.filter((m) => !freshIds.has(m.id) && (m.system || m.status === 'sending' || m.status === 'failed'));
+  const now = Date.now();
+  // Keep local-only items. A just-sent message can be missing from a poll response that
+  // started before the send finished; dropping it made the message vanish until the next
+  // poll (and only reappear on an unrelated re-render, e.g. typing). Keep recently sent
+  // messages through that race, but still let the server remove older deleted messages.
+  const RECENT_SENT_MS = 20_000;
+  const keep = existing.filter((m) =>
+    !freshIds.has(m.id)
+    && (m.system || m.status === 'sending' || m.status === 'failed'
+      || (m.status === 'sent' && now - m.createdAt < RECENT_SENT_MS)),
+  );
   const byId = new Map(existing.map((m) => [m.id, m]));
   const merged = fresh.map((m) => {
     const prev = byId.get(m.id);
@@ -443,12 +454,6 @@ const ChatPage: React.FC = () => {
     setHasJoined(true);
   }, []);
 
-  const handleExit = useCallback(() => {
-    const sysMsg = createSystemMessage('You left the chat');
-    setMessages((prev) => [...prev, sysMsg]);
-    setHasJoined(false);
-  }, []);
-
   // Blocked people's messages are hidden. Muted people's are not: muting only silences notifications.
   const visibleMessages = useMemo(
     () => messages.filter((m) => m.system || m.senderId === identity?.id || !blockedIds.includes(m.senderId)),
@@ -488,7 +493,7 @@ const ChatPage: React.FC = () => {
 
   return (
     <>
-      <AppLayout connectionStatus={isConnected ? 'connected' : 'reconnecting'} onSettingsClick={() => navigate('/settings')} onSearchClick={() => setSearchOpen(true)} joined={hasJoined} onExit={handleExit} activeConversation={activeConversation} dmPeerName={dmPeerName} onStartDM={handleStartDM} onBackToGeneral={handleBackToGeneral}>
+      <AppLayout connectionStatus={isConnected ? 'connected' : 'reconnecting'} onSettingsClick={() => navigate('/settings')} onSearchClick={() => setSearchOpen(true)} activeConversation={activeConversation} dmPeerName={dmPeerName} onStartDM={handleStartDM} onBackToGeneral={handleBackToGeneral}>
         {(hasJoined || activeConversation) ? (
           <div className="flex flex-col h-full overflow-hidden">
             <DailyResetNotice />
@@ -590,6 +595,7 @@ const ChatPage: React.FC = () => {
       />
       {peerSafety.dialogs}
       {actionRequest && <MessageActionHost key={actionRequest.key} request={actionRequest} />}
+      <OnboardingModal />
     </>
   );
 };

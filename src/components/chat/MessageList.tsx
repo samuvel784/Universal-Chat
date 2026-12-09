@@ -234,7 +234,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = React.memo(({
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 4 }}
-              className={cn("flex items-center gap-0.5 px-1.5 py-1 z-20 mb-1 rounded-xl bg-white/80 dark:bg-gray-800/80 backdrop-blur-md border border-white/30 dark:border-white/10 shadow-lg", isMe ? "self-end" : "self-start")}
+              className={cn("absolute bottom-full z-20 mb-1 flex items-center gap-0.5 px-1.5 py-1 rounded-xl bg-white/80 dark:bg-gray-800/80 backdrop-blur-md border border-white/30 dark:border-white/10 shadow-lg", isMe ? "right-0" : "left-0")}
             >
               <button type="button" onClick={onReply} className="p-3 hover:text-indigo-500 transition-colors" title="Reply" aria-label="Reply"><Reply size={16} aria-hidden="true" /></button>
               <div className="w-px h-4 bg-gray-300 dark:bg-gray-600 mx-0.5" />
